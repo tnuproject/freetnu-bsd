@@ -219,6 +219,23 @@ void intel_display_params_copy(struct intel_display_params *dest)
 #define DUP(T, x, ...) _param_dup(&dest->x);
 	INTEL_DISPLAY_PARAMS_FOR_EACH(DUP);
 #undef DUP
+#ifdef __FreeTNU__
+	/*
+	 * A panel that refreshes itself and a compressed framebuffer save a
+	 * little power, and are the first suspects when a laptop's picture is
+	 * wrong: off, until a real panel has been seen to work with them.
+	 * i915.enable_psr=-1 on the boot command line gives Linux's default
+	 * back; every number and switch can be set that way.
+	 */
+	dest->enable_psr = 0;
+	dest->enable_panel_replay = 0;
+	dest->enable_fbc = 0;
+	extern long freetnu_option_or(const char *, long);
+#define OPT(T, x, ...) dest->x = _Generic(dest->x, char *: dest->x, \
+	default: freetnu_option_or("i915." #x, (long)dest->x));
+	INTEL_DISPLAY_PARAMS_FOR_EACH(OPT);
+#undef OPT
+#endif
 }
 
 __maybe_unused static void _param_free_charp(char **valp)

@@ -84,6 +84,7 @@ int	freetnu_intr_line(int bus, int dev, int func);
 /* firmware */
 int	freetnu_option(const char *);		/* on the boot command line? */
 uint64_t freetnu_option_num(const char *);	/* and its number (NAME=0x1e) */
+long	freetnu_option_or(const char *, long);	/* or this, without it */
 int	freetnu_firmware(const char *name, unsigned char **, size_t *);
 
 /* exported symbols */

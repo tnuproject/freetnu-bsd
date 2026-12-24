@@ -207,6 +207,13 @@ void i915_params_copy(struct i915_params *dest, const struct i915_params *src)
 #define DUP(T, x, ...) _param_dup(&dest->x);
 	I915_PARAMS_FOR_EACH(DUP);
 #undef DUP
+#ifdef __FreeTNU__
+	extern long freetnu_option_or(const char *, long);
+#define OPT(T, x, ...) dest->x = _Generic(dest->x, char *: dest->x, \
+	default: freetnu_option_or("i915." #x, (long)dest->x));
+	I915_PARAMS_FOR_EACH(OPT);
+#undef OPT
+#endif
 }
 
 static void _param_free_charp(char **valp)
