@@ -72,8 +72,20 @@ struct	sigacts {
  * Check if process p has an unmasked signal pending.
  * Return mask of pending signals.
  */
+#ifdef __FreeTNU__
+/*
+ * The kernel keeps the signals, not struct proc. The answer must be the one
+ * that a sleep with PCATCH goes by (kernel/src/kthread.rs): a loop that asks
+ * here and then sleeps would otherwise go round for ever, with the kernel
+ * lock held, once its task is killed. The current task is the only one that
+ * drivers ask about.
+ */
+int	freetnu_sigpending(void);
+#define SIGPENDING(p)	((void)(p), freetnu_sigpending())
+#else
 #define SIGPENDING(p)							\
 	(((p)->p_siglist | (p)->p_p->ps_siglist) & ~(p)->p_sigmask)
+#endif
 
 /*
  * Signal properties and actions.
