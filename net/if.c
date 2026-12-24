@@ -2007,6 +2007,10 @@ if_put(struct ifnet *ifp)
 	refcnt_rele_wake(&ifp->if_refcnt);
 }
 
+#ifdef __FreeTNU__
+void	freetnu_if_lladdr(struct ifnet *);
+#endif
+
 int
 if_setlladdr(struct ifnet *ifp, const uint8_t *lladdr)
 {
@@ -2015,6 +2019,9 @@ if_setlladdr(struct ifnet *ifp, const uint8_t *lladdr)
 
 	memcpy(((struct arpcom *)ifp)->ac_enaddr, lladdr, ETHER_ADDR_LEN);
 	memcpy(LLADDR(ifp->if_sadl), lladdr, ETHER_ADDR_LEN);
+#ifdef __FreeTNU__
+	freetnu_if_lladdr(ifp);
+#endif
 
 	return (0);
 }

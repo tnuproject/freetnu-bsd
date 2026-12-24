@@ -40,6 +40,7 @@
 void	freetnu_ether_ifattach(struct ifnet *);
 void	freetnu_ether_ifdetach(struct ifnet *);
 void	freetnu_if_changed(struct ifnet *);
+void	freetnu_if_lladdr(struct ifnet *);
 void	freetnu_if_input_done(void);
 
 long	nmbclust = 16384;	/* clusters: 32 MiB of 2k ones at most */
@@ -53,6 +54,7 @@ int	freetnu_pci_location(struct device *);	/* dev/pci/pci.c */
 uint32_t freetnu_net_attach(struct freetnu_if *, const char *name,
 	    const uint8_t *mac, uint32_t mtu, int wlan);
 void	freetnu_net_detach(uint32_t);
+void	freetnu_net_lladdr(uint32_t, const uint8_t *);
 void	freetnu_net_input(uint32_t, const void *, size_t);
 void	freetnu_net_poll(void);
 
@@ -170,9 +172,8 @@ freetnu_ether_ifattach(struct ifnet *ifp)
 		TAILQ_INSERT_TAIL(&freetnu_ifs, fi, fi_list);
 	}
 	/*
-	 * iwm(4) and iwx(4) detach and attach again when their firmware has
-	 * told them the MAC address: the same interface, with what was asked
-	 * of it.
+	 * Some drivers detach and attach again: the same interface, with
+	 * what was asked of it.
 	 */
 	fi->fi_dead = 0;
 	fi->fi_allmulti = 0;
@@ -206,6 +207,22 @@ freetnu_ether_ifdetach(struct ifnet *ifp)
 	 * The record stays: the stack may still hold its address, and
 	 * interfaces do not come and go often enough for this to matter.
 	 */
+}
+
+/*
+ * if_setlladdr(): iwx(4), iwm(4), bwfm(4), mwx(4), qwx(4) and qwz(4) attach
+ * without an address and learn it from their firmware, which is loaded
+ * later. The stack above writes the source address into every frame, and an
+ * access point throws away what does not come from the station it knows.
+ */
+void
+freetnu_if_lladdr(struct ifnet *ifp)
+{
+	struct freetnu_if *fi = freetnu_if_find(ifp);
+
+	if (fi != NULL && !fi->fi_dead)
+		freetnu_net_lladdr(fi->fi_index,
+		    ((struct arpcom *)ifp)->ac_enaddr);
 }
 
 /* rtm_ifchg(): link state, flags, address or MTU of an interface changed. */

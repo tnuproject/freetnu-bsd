@@ -45,6 +45,7 @@ static struct wlsim_softc {
 	struct timeout		 sc_rx;
 	int			 (*sc_newstate)(struct ieee80211com *,
 				    enum ieee80211_state, int);
+	uint8_t			 sc_addr[ETHER_ADDR_LEN];
 } wlsim_softc;
 
 static void
@@ -165,6 +166,12 @@ wlsim_ioctl(struct ifnet *ifp, u_long cmd, caddr_t data)
 	case SIOCSIFFLAGS:
 		if (ISSET(ifp->if_flags, IFF_UP) &&
 		    !ISSET(ifp->if_flags, IFF_RUNNING)) {
+			/*
+			 * Known only now, like the address of a card that
+			 * keeps it where its firmware reads it.
+			 */
+			IEEE80211_ADDR_COPY(ic->ic_myaddr, sc->sc_addr);
+			(void)if_setlladdr(ifp, sc->sc_addr);
 			ifp->if_flags |= IFF_RUNNING;
 			timeout_add_msec(&sc->sc_rx, WLSIM_TICK);
 			ieee80211_begin_scan(ifp);
@@ -192,7 +199,7 @@ freetnu_wlsim_attach(void)
 	struct ifnet *ifp = &ic->ic_if;
 	int i;
 
-	if (!freetnu_wlsim_probe(ic->ic_myaddr))
+	if (!freetnu_wlsim_probe(sc->sc_addr))
 		return;
 
 	timeout_set(&sc->sc_scan, wlsim_scan, ifp);
