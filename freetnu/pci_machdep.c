@@ -56,20 +56,21 @@ pci_decompose_tag(pci_chipset_tag_t pc, pcitag_t tag, int *bp, int *dp, int *fp)
 }
 
 /*
- * The kernel reaches configuration space through ports 0xcf8/0xcfc: the
- * first 256 bytes of each function. (Extended capabilities need the
- * memory-mapped mechanism in kernel/src/drivers/pci.rs first.)
+ * The first 256 bytes of each function are reached through ports
+ * 0xcf8/0xcfc, the rest of a PCI Express function through memory
+ * (kernel/src/drivers/pci.rs).
  */
 int
 pci_conf_size(pci_chipset_tag_t pc, pcitag_t tag)
 {
-	return (PCI_CONFIG_SPACE_SIZE);
+	return (freetnu_pci_conf_size((tag >> 16) & 0xff, (tag >> 11) & 0x1f,
+	    (tag >> 8) & 0x7));
 }
 
 pcireg_t
 pci_conf_read(pci_chipset_tag_t pc, pcitag_t tag, int reg)
 {
-	if (reg < 0 || reg >= PCI_CONFIG_SPACE_SIZE)
+	if (reg < 0 || reg >= PCIE_CONFIG_SPACE_SIZE)
 		return (0xffffffff);
 	return (freetnu_pci_read((tag >> 16) & 0xff, (tag >> 11) & 0x1f,
 	    (tag >> 8) & 0x7, reg));
@@ -78,7 +79,7 @@ pci_conf_read(pci_chipset_tag_t pc, pcitag_t tag, int reg)
 void
 pci_conf_write(pci_chipset_tag_t pc, pcitag_t tag, int reg, pcireg_t data)
 {
-	if (reg < 0 || reg >= PCI_CONFIG_SPACE_SIZE)
+	if (reg < 0 || reg >= PCIE_CONFIG_SPACE_SIZE)
 		return;
 	freetnu_pci_write((tag >> 16) & 0xff, (tag >> 11) & 0x1f,
 	    (tag >> 8) & 0x7, reg, data);

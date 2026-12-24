@@ -65,6 +65,7 @@ void	freetnu_kthread_exit(void) __dead;
 
 /* PCI configuration space and interrupts */
 uint32_t freetnu_pci_read(int bus, int dev, int func, int reg);
+int freetnu_pci_conf_size(int bus, int dev, int func);
 void	freetnu_pci_write(int bus, int dev, int func, int reg, uint32_t);
 int	freetnu_pci_next_bus(int after);
 int	freetnu_pci_claimed(int bus, int dev, int func);
