@@ -321,6 +321,54 @@ __test_and_clear_bit(u_int b, volatile void *p)
 	return rv;
 }
 
+#ifdef __FreeTNU__
+/*
+ * OpenBSD's four searches go on past the word with the bit they stopped
+ * for, and past the end of the map with it: from bit 5 of { 0, 1 } they look
+ * at bit 37 next, miss 32, and never see `max` again.
+ */
+static inline int
+freetnu_find_bit(const volatile void *p, int max, int b, u_int flip)
+{
+	const volatile u_int *ptr = (const volatile u_int *)p;
+	u_int w;
+
+	if (b >= max)
+		return max;
+	w = (ptr[b >> 5] ^ flip) & (~0U << (b & 0x1f));
+	for (b &= ~0x1f; w == 0; w = ptr[b >> 5] ^ flip) {
+		b += 32;
+		if (b >= max)
+			return max;
+	}
+	b += __builtin_ctz(w);
+	return b < max ? b : max;
+}
+
+static inline int
+find_first_zero_bit(const volatile void *p, int max)
+{
+	return freetnu_find_bit(p, max, 0, ~0U);
+}
+
+static inline int
+find_next_zero_bit(const volatile void *p, int max, int b)
+{
+	return freetnu_find_bit(p, max, b, ~0U);
+}
+
+static inline int
+find_first_bit(const volatile void *p, int max)
+{
+	return freetnu_find_bit(p, max, 0, 0);
+}
+
+static inline int
+find_next_bit(const volatile void *p, int max, int b)
+{
+	return freetnu_find_bit(p, max, b, 0);
+}
+#else
 static inline int
 find_first_zero_bit(volatile void *p, int max)
 {
@@ -390,6 +438,7 @@ find_next_bit(const volatile void *p, int max, int b)
 	}
 	return max;
 }
+#endif
 
 static inline int
 find_next_or_bit(const volatile void *p1, const volatile void *p2,

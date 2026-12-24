@@ -35,6 +35,9 @@
 #include <acpi/video.h>
 
 #include <linux/dma-buf.h>
+#ifdef __FreeTNU__
+#include <freetnu.h>
+#endif
 #include <linux/mod_devicetable.h>
 #include <linux/acpi.h>
 #include <linux/pagevec.h>
@@ -2387,6 +2390,34 @@ dma_fence_array_create(int num_fences, struct dma_fence **fences, u64 context,
 	return dfa;
 }
 
+#ifdef __FreeTNU__
+/* the same in two steps: the first can fail, the second cannot */
+struct dma_fence_array *dma_fence_array_alloc(int);
+void dma_fence_array_init(struct dma_fence_array *, int, struct dma_fence **,
+    u64, unsigned, bool);
+
+struct dma_fence_array *
+dma_fence_array_alloc(int num_fences)
+{
+	return malloc(sizeof(struct dma_fence_array) +
+	    (num_fences * sizeof(struct dma_fence_array_cb)),
+	    M_DRM, M_WAITOK|M_CANFAIL|M_ZERO);
+}
+
+void
+dma_fence_array_init(struct dma_fence_array *dfa, int num_fences,
+    struct dma_fence **fences, u64 context, unsigned seqno, bool signal_on_any)
+{
+	mtx_init(&dfa->lock, IPL_TTY);
+	dma_fence_init(&dfa->base, &dma_fence_array_ops, &dfa->lock,
+	    context, seqno);
+	timeout_set(&dfa->to, irq_dma_fence_array_work, dfa);
+
+	dfa->num_fences = num_fences;
+	atomic_set(&dfa->num_pending, signal_on_any ? 1 : num_fences);
+	dfa->fences = fences;
+}
+#endif
 struct dma_fence *
 dma_fence_array_first(struct dma_fence *f)
 {
@@ -3194,6 +3225,10 @@ printk(const char *fmt, ...)
 
 	if (fmt != NULL && *fmt == '\001') {
 		level = fmt[1];
+#ifdef __FreeTNU__
+		if (level != 'c')	/* (KERN_CONT) */
+			freetnu_fresh_line();
+#endif
 #ifndef DRMDEBUG
 		if (level >= KERN_INFO[1] && level <= '9')
 			return 0;

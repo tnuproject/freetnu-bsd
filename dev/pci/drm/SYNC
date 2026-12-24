@@ -2313,6 +2313,7 @@ drm_gem_atomic_helper.c
 drm_gem_dma_helper.c
 drm_gem_framebuffer_helper.c
 drm_gem_ttm_helper.c
+drm_gpuvm.c
 drm_internal.h
 drm_ioctl.c
 drm_kms_helper_common.c

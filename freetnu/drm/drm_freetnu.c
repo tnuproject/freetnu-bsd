@@ -351,6 +351,7 @@ cfimage(const struct cfattach *ca, struct cfdriver *cd, long *loc,
 	im->cf.cf_attach = ca;
 	im->cf.cf_driver = cd;
 	im->cf.cf_fstate = FSTATE_STAR;
+	im->cf.cf_unit = cd->cd_ndevs;	/* the first unit that is free */
 	im->cf.cf_loc = loc;
 	im->cf.cf_parents = no_parents;
 	im->parent = parent;
@@ -403,5 +404,7 @@ kmod_init(void)
 	freetnu_uvm_drm_init();
 	freetnu_acpi_drm_init();
 	freetnu_gfx_register(&gfx_ops);
+	/* drm.debug=0x1e: what the drivers do, in the kernel log */
+	__drm_debug |= freetnu_option_num("drm.debug");
 	return (0);
 }

@@ -102,6 +102,9 @@ freetnu_backlight_set(int value)
 
 /* ---- rasops(9) ---- */
 
+/* The palette of 8-bit displays: this console never uses one. */
+const u_char rasops_cmap[256 * 3];
+
 static struct wsdisplay_font font = {
 	.name = "freetnu", .fontwidth = 8, .fontheight = 16, .stride = 1
 };

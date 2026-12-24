@@ -35,8 +35,16 @@
 
 static struct pool sched_fence_slab;
 
+#ifdef __FreeTNU__
+/* one pool for all drivers: the first one makes it */
+static int sched_fence_users;
+#endif
 int __init drm_sched_fence_slab_init(void)
 {
+#ifdef __FreeTNU__
+	if (sched_fence_users++ != 0)
+		return 0;
+#endif
 #ifdef __linux__
 	sched_fence_slab = KMEM_CACHE(drm_sched_fence, SLAB_HWCACHE_ALIGN);
 	if (!sched_fence_slab)
@@ -51,6 +59,10 @@ int __init drm_sched_fence_slab_init(void)
 
 void __exit drm_sched_fence_slab_fini(void)
 {
+#ifdef __FreeTNU__
+	if (--sched_fence_users != 0)
+		return;
+#endif
 	rcu_barrier();
 #ifdef __linux__
 	kmem_cache_destroy(sched_fence_slab);

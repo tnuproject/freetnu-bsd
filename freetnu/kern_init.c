@@ -56,6 +56,8 @@ char	*hw_vendor, *hw_prod, *hw_ver;
 struct vnode *rootvp;
 int cpu_ecxfeature;	/* CPUID 1, ecx */
 int cpuspeed;		/* MHz, nominal */
+char cpu_vendor[16];	/* CPUID 0 */
+int hw_power = 1;	/* on mains power (drivers/laptop.rs) */
 struct uvmexp uvmexp;
 
 /* ---- the console of kern/subr_prf.c: lines for the kernel log ---- */
@@ -79,6 +81,14 @@ cnputc(int c)
 		freetnu_log(cn_line, cn_len);
 		cn_len = 0;
 	}
+}
+
+/* What is printed next starts a line of its own. */
+void
+freetnu_fresh_line(void)
+{
+	if (cn_len != 0)
+		cnputc('\n');
 }
 
 void
@@ -265,6 +275,9 @@ freetnu_bsd_start(void)
 	CPUID(1, regs[0], regs[1], cpu_ecxfeature, regs[3]);
 	cpuspeed = 2000;
 	CPUID(0, regs[0], regs[1], regs[2], regs[3]);
+	memcpy(cpu_vendor, &regs[1], 4);
+	memcpy(cpu_vendor + 4, &regs[3], 4);
+	memcpy(cpu_vendor + 8, &regs[2], 4);
 	if (regs[0] >= 0x16) {
 		CPUID(0x16, regs[0], regs[1], regs[2], regs[3]);
 		if ((regs[0] & 0xffff) != 0)

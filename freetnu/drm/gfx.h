@@ -72,6 +72,11 @@ void	freetnu_gpu_unbound(int bus, int dev, int func);
 int	freetnu_gfx_user_enter(const void *space, uint64_t va, uint64_t pa,
 	    int prot, int cache);
 void	freetnu_gfx_user_revoke(uint64_t pa);
+/* the program that runs, for a driver's thread to write to later */
+void	*freetnu_gfx_space_get(void);
+void	freetnu_gfx_space_put(void *space);
+int	freetnu_gfx_space_write(void *space, uint64_t va, const void *, size_t);
+int	freetnu_gfx_in_program(void);
 uint64_t freetnu_gfx_user_map(void *uobj, uint64_t off, uint64_t len,
 	    int prot, int wc);
 void	freetnu_gfx_page_free(uint64_t pa);

@@ -55,6 +55,9 @@
  * ansi and traditional c compilers.
  */
 #include <sys/stdarg.h>
+#ifdef __FreeTNU__
+#include <freetnu.h>
+#endif
 
 #ifdef DDB
 #include <ddb/db_output.h>	/* db_printf, db_putchar prototypes */
@@ -524,6 +527,13 @@ printf(const char *fmt, ...)
 	va_list ap;
 	int retval;
 
+	#ifdef __FreeTNU__
+	/* a message of the graphics drivers (dev_err, WARN): Linux ends the line
+	 * before it, and they do not always end their own */
+	if (strncmp(fmt, "drm:pid", 7) == 0 || strncmp(fmt, "WARNING", 7) == 0 ||
+	    strncmp(fmt, "%s %s: [drm] ", 13) == 0)
+		freetnu_fresh_line();
+#endif
 	va_start(ap, fmt);
 	mtx_enter(&kprintf_mutex);
 	retval = kprintf(fmt, printf_flags, NULL, NULL, ap);
@@ -900,6 +910,45 @@ reswitch:	switch (ch) {
 			 *	-- ANSI X3J11
 			 */
 			_uquad = (u_long)va_arg(ap, void *);
+#ifdef __FreeTNU__
+			/* what Linux's drivers print with a letter after %p */
+			if (*fmt == 'V') {	/* a format with its arguments */
+				struct { const char *fmt; va_list *va; } *vf = (void *)_uquad;
+				va_list again;
+				char *end = tailp;
+
+				fmt++;
+				va_copy(again, *vf->va);
+				n = kprintf(vf->fmt, oflags, tailp != NULL ? (void *)&end : vp, sbuf, again);
+				va_end(again);
+				ret += n;
+				if (tailp != NULL)
+					sbuf = end;
+				else if (oflags & TOBUFONLY)
+					sbuf += n;
+				continue;
+			}
+			if (*fmt == 'e') {	/* an error as a pointer: its number */
+				fmt++;
+				if (_uquad == 0 || _uquad >= (u_long)-4095) {
+					if ((quad_t)_uquad < 0) {
+						sign = '-';
+						_uquad = -_uquad;
+					}
+					base = DEC;
+					goto number;
+				}
+			} else if (*fmt == 'b' && _uquad != 0) {	/* the first word of `width' bits */
+				fmt++;
+				_uquad = *(u_long *)_uquad;
+				if (width > 0 && width < 64)
+					_uquad &= (1UL << width) - 1;
+				width = 0;
+			} else if (*fmt == 'a' && _uquad != 0) {	/* an address, by reference */
+				fmt += fmt[1] == 'd' || fmt[1] == 'p' ? 2 : 1;
+				_uquad = *(u_long *)_uquad;
+			}
+#endif
 			base = HEX;
 			xdigs = "0123456789abcdef";
 			flags |= HEXPREFIX;
