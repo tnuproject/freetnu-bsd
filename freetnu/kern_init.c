@@ -286,3 +286,21 @@ freetnu_bsd_start(void)
 	freetnu_wlsim_attach();
 	freetnu_kthread_exit();
 }
+
+/*
+ * Suspend and resume, as sleep_state() in kern/subr_suspend.c does it.
+ * Between DVACT_SUSPEND and DVACT_RESUME nothing may sleep: that is what
+ * cold = 2 tells the drivers.
+ */
+int
+freetnu_bsd_activate(int act)
+{
+	int error;
+
+	if (act == DVACT_SUSPEND)
+		cold = 2;
+	error = config_suspend_all(act);
+	if (act == DVACT_RESUME)
+		cold = 0;
+	return (error);
+}
