@@ -25,8 +25,19 @@ int
 drm_gem_ttm_dumb_map_offset(struct drm_file *filp, struct drm_device *dev,
     uint32_t handle, uint64_t *offset_p)
 {
+#ifdef __FreeTNU__
+	/* TTM gave the buffer its place when it was made */
+	struct drm_gem_object *obj = drm_gem_object_lookup(filp, handle);
+
+	if (obj == NULL)
+		return -ENOENT;
+	*offset_p = drm_vma_node_offset_addr(&obj->vma_node);
+	drm_gem_object_put(obj);
+	return 0;
+#else
 	STUB();
 	return -ENOSYS;
+#endif
 }
 
 int

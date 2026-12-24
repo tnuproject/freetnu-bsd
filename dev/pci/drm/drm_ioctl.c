@@ -1041,6 +1041,12 @@ drm_do_ioctl(struct drm_device *dev, int minor, u_long cmd, caddr_t data)
 		return 0;
 	}
 
+#ifdef __FreeTNU__
+	if (dev->driver->raw_ioctl != NULL &&
+	    (retcode = dev->driver->raw_ioctl(dev, cmd, data, file_priv)) != 1)
+		return (retcode);
+	retcode = -EINVAL;
+#endif
 	if ((nr >= DRM_CORE_IOCTL_COUNT) &&
 	    ((nr < DRM_COMMAND_BASE) || (nr >= DRM_COMMAND_END)))
 		return (-EINVAL);

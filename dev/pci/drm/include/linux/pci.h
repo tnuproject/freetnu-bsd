@@ -382,6 +382,12 @@ pcie_set_readrq(struct pci_dev *pdev, int rrq)
 static inline void
 pci_set_master(struct pci_dev *pdev)
 {
+#ifdef __FreeTNU__
+	/* not every firmware leaves a card able to reach memory */
+	pci_conf_write(pdev->pc, pdev->tag, PCI_COMMAND_STATUS_REG,
+	    (pci_conf_read(pdev->pc, pdev->tag, PCI_COMMAND_STATUS_REG) &
+	    0xffff) | PCI_COMMAND_MASTER_ENABLE);
+#endif
 }
 
 static inline void

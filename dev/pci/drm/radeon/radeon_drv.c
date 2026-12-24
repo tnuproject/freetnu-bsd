@@ -1186,6 +1186,11 @@ radeondrm_attach_kms(struct device *parent, struct device *self, void *aux)
 int
 radeondrm_forcedetach(struct radeon_device *rdev)
 {
+#ifdef __FreeTNU__
+	/* the display stays with the firmware's framebuffer: what was set up
+	 * so far is left alone (freetnu_gfx_attach() reports the failure) */
+	return 0;
+#endif
 	struct pci_softc	*sc = (struct pci_softc *)rdev->self.dv_parent;
 	pcitag_t		 tag = rdev->pa_tag;
 

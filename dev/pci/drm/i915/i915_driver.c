@@ -2413,6 +2413,11 @@ inteldrm_attach(struct device *parent, struct device *self, void *aux)
 void
 inteldrm_forcedetach(struct drm_i915_private *dev_priv)
 {
+#ifdef __FreeTNU__
+	/* the display stays with the firmware's framebuffer: what was set up
+	 * so far is left alone (freetnu_gfx_attach() reports the failure) */
+	return 0;
+#endif
 #ifdef notyet
 	struct pci_softc *psc = (struct pci_softc *)dev_priv->sc_dev.dv_parent;
 	pcitag_t tag = dev_priv->tag;

@@ -435,6 +435,11 @@ struct drm_driver {
 	const struct drm_ioctl_desc *ioctls;
 	/** @num_ioctls: Number of entries in @ioctls. */
 	int num_ioctls;
+#ifdef __FreeTNU__
+	/* asked before the table is looked at; 1: not one of its own. For
+	 * ioctls of no fixed size (IOCPARM_LEN(cmd)) */
+	int (*raw_ioctl)(struct drm_device *, u_long cmd, void *data, struct drm_file *);
+#endif
 
 	/**
 	 * @fops:

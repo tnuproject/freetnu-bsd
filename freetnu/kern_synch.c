@@ -133,6 +133,24 @@ sleep_finish(uint64_t nsecs, int do_sleep)
 	}
 }
 
+/*
+ * A driver image panicked or faulted while it started, and the system goes on
+ * without it (kernel/src/kmod.rs). Called by the task that ran it, before its
+ * end: nothing here may take the kernel for dead, or sleeps return at once
+ * and every thread spins, or leave this CPU at the level the driver was at.
+ */
+void
+freetnu_survived(void)
+{
+	struct cpu_info *ci = curcpu();
+
+	panicstr = NULL;
+	ci->ci_panicbuf[0] = '\0';
+	setup_proc = NULL;
+	setup_woken = 0;
+	splx(IPL_NONE);
+}
+
 int
 tsleep_nsec(const volatile void *ident, int priority, const char *wmesg,
     uint64_t nsecs)
@@ -365,4 +383,36 @@ cond_wait(struct cond *c, const char *wmesg)
 		wait = atomic_load_int(&c->c_wait);
 		sleep_finish(INFSLP, wait);
 	}
+}
+
+/*
+ * Linux's usleep_range(). Drivers poll with it, for what the hardware does
+ * (over in microseconds) and for what an interrupt or another thread does.
+ * That never comes while this thread holds the CPU, so one that goes on
+ * polling sleeps in earnest. One thread at a time gets here without sleeping,
+ * because of the kernel lock.
+ */
+void
+freetnu_usleep(unsigned long min, unsigned long max)
+{
+	static struct proc *who;
+	static uint64_t from, last;
+	uint64_t now;
+
+	if (cold || !freetnu_can_sleep() || curcpu()->ci_ilevel != IPL_NONE) {
+		delay((min + max) / 2);
+		return;
+	}
+	now = nsecuptime();
+	if (who != curproc || now - last > 200 * 1000 + max * 1000) {
+		who = curproc;
+		from = now;
+	}
+	if (max >= 1000 || now - from > 300 * 1000) {
+		tsleep_nsec(&nowake, PWAIT, "usleep", MAX(min, 1000) * 1000);
+		last = nsecuptime();
+		return;
+	}
+	delay((min + max) / 2);
+	last = nsecuptime();
 }

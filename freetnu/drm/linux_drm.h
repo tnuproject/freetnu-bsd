@@ -26,6 +26,7 @@ struct linux_card {
 
 /* is this the card the firmware set the screen up on? */
 int	linux_card_primary(struct pci_attach_args *);
+struct linux_card *linux_card_of(struct device *);
 void	linux_card_add(struct linux_card *);
 /* `handler` gets `arg`; 0 or an errno */
 int	linux_card_interrupt(struct linux_card *, int (*handler)(void *), void *arg);

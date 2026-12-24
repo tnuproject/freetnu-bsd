@@ -18,10 +18,18 @@ ndelay(unsigned long nsecs)
 	DELAY(MAX(nsecs / 1000, 1));
 }
 
+#ifdef __FreeTNU__
+void freetnu_usleep(unsigned long, unsigned long);
+#endif
 static inline void
 usleep_range(unsigned long min, unsigned long max)
 {
+#ifdef __FreeTNU__
+	/* interrupts are off while the kernel runs: DELAY keeps them out */
+	freetnu_usleep(min, max);
+#else
 	DELAY((min + max) / 2);
+#endif
 }
 
 /* XXX assumes state is TASK_UNINTERRUPTIBLE */

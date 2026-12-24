@@ -3604,6 +3604,11 @@ amdgpu_attach(struct device *parent, struct device *self, void *aux)
 int
 amdgpu_forcedetach(struct amdgpu_device *adev)
 {
+#ifdef __FreeTNU__
+	/* the display stays with the firmware's framebuffer: what was set up
+	 * so far is left alone (freetnu_gfx_attach() reports the failure) */
+	return 0;
+#endif
 	struct pci_softc	*sc = (struct pci_softc *)adev->self.dv_parent;
 	pcitag_t		 tag = adev->pa_tag;
 

@@ -1047,7 +1047,20 @@ EXPORT_SYMBOL(ttm_bo_init_validate);
  *
  * @bo: tear down the virtual mappings for this BO
  */
+#ifdef __FreeTNU__
+/* What drm_vma_node_unmap() does in Linux: the pages only. */
+void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *);
+
 void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
+{
+	freetnu_ttm_bo_unmap_pages(bo);
+	ttm_mem_io_free(bo->bdev, bo->resource);
+}
+
+void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *bo)
+#else
+void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
+#endif
 {
 	struct ttm_device *bdev = bo->bdev;
 
@@ -1078,7 +1091,9 @@ void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
 		}
 	}
 #endif
+#ifndef __FreeTNU__
 	ttm_mem_io_free(bdev, bo->resource);
+#endif
 }
 EXPORT_SYMBOL(ttm_bo_unmap_virtual);
 

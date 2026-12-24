@@ -52,6 +52,38 @@ freetnu_to_pci_dev(struct device *dev)
 	panic("%s: not a card of this driver", dev->dv_xname);
 }
 
+/* by the device of the driver, or by that of its DRM device (drm0) below it */
+struct linux_card *
+linux_card_of(struct device *dev)
+{
+	struct linux_card *c;
+
+	for (c = cards; c != NULL && c->dev != dev && c->dev != dev->dv_parent;
+	    c = c->next)
+		;
+	if (c == NULL)
+		panic("%s: not a card of this driver", dev->dv_xname);
+	return (c);
+}
+
+struct drm_device *
+freetnu_card_drm(struct device *dev)
+{
+	return (linux_card_of(dev)->drm);
+}
+
+struct pci_attach_args *
+freetnu_card_pa(struct device *dev)
+{
+	return (linux_card_of(dev)->pa);
+}
+
+bool
+freetnu_card_primary(struct device *dev)
+{
+	return (linux_card_primary(linux_card_of(dev)->pa));
+}
+
 int
 linux_card_primary(struct pci_attach_args *pa)
 {
@@ -179,16 +211,153 @@ linux_card_console(struct linux_card *c)
 
 /* ---- functions of Linux ---- */
 
+struct irq_arg {
+	irqreturn_t	(*handler)(int, void *);
+	void		*arg;
+};
+
+static int
+card_irq(void *v)
+{
+	struct irq_arg *a = v;
+
+	return (a->handler(0, a->arg) != IRQ_NONE);
+}
+
+/* request_irq(), for a driver that asks late */
+int
+freetnu_card_irq(struct device *dev, irqreturn_t (*handler)(int, void *),
+    void *arg, bool msi)
+{
+	struct linux_card *c = linux_card_of(dev);
+	struct irq_arg *a = malloc(sizeof(*a), M_DEVBUF, M_WAITOK | M_ZERO);
+
+	a->handler = handler;
+	a->arg = arg;
+	if (!msi)
+		c->pa->pa_flags &= ~PCI_FLAGS_MSI_ENABLED;
+	return (linux_card_interrupt(c, card_irq, a));
+}
+
+int
+freetnu_has_msi(struct pci_dev *pdev)
+{
+	return ((freetnu_card_pa(pdev->_dev)->pa_flags &
+	    PCI_FLAGS_MSI_ENABLED) != 0 &&
+	    pci_get_capability(pdev->pc, pdev->tag, PCI_CAP_MSI, NULL,
+	    NULL) ? 0 : -ENODEV);
+}
+
+int
+pci_find_capability(struct pci_dev *pdev, int cap)
+{
+	int at;
+
+	return (pci_get_capability(pdev->pc, pdev->tag, cap, &at, NULL) ?
+	    at : 0);
+}
+
+unsigned long
+freetnu_resource_flags(struct pci_dev *pdev, int bar)
+{
+	pcireg_t t = pci_mapreg_type(pdev->pc, pdev->tag,
+	    PCI_MAPREG_START + 4 * bar);
+
+	if (t == PCI_MAPREG_TYPE_IO)
+		return (0x100);			/* IORESOURCE_IO */
+	return (0x200 |				/* IORESOURCE_MEM */
+	    (PCI_MAPREG_MEM_TYPE(t) == PCI_MAPREG_MEM_TYPE_64BIT ?
+	    0x00100000 : 0));			/* IORESOURCE_MEM_64 */
+}
+
+/*
+ * Registers and memory of a card. The kernel reaches them through its map of
+ * all of physical memory: there is nothing to give back, and parts of what is
+ * mapped already can be mapped again.
+ */
+static void *
+io_map(phys_addr_t pa, size_t len, int flags)
+{
+	bus_space_handle_t h;
+
+	if (len == 0 || _bus_space_map(cards->pa->pa_memt, pa, len,
+	    BUS_SPACE_MAP_LINEAR | flags, &h) != 0)
+		return (NULL);
+	return (bus_space_vaddr(cards->pa->pa_memt, h));
+}
+
+void __iomem *
+freetnu_ioremap(phys_addr_t pa, size_t len)
+{
+	return (io_map(pa, len, 0));
+}
+
+void
+freetnu_iounmap(volatile void __iomem *va)
+{
+}
+
+/* the ROM of the card, where the firmware left it an address */
+int
+pci_enable_rom(struct pci_dev *pdev)
+{
+	pcireg_t r = pci_conf_read(pdev->pc, pdev->tag, PCI_ROM_REG);
+
+	if (PCI_ROM_ADDR(r) == 0)
+		return (-ENODEV);
+	pci_conf_write(pdev->pc, pdev->tag, PCI_ROM_REG, r | PCI_ROM_ENABLE);
+	return (0);
+}
+
+void
+pci_disable_rom(struct pci_dev *pdev)
+{
+	pci_conf_write(pdev->pc, pdev->tag, PCI_ROM_REG,
+	    pci_conf_read(pdev->pc, pdev->tag, PCI_ROM_REG) & ~PCI_ROM_ENABLE);
+}
+
+void __iomem *
+pci_map_rom(struct pci_dev *pdev, size_t *len)
+{
+	pcireg_t r = pci_conf_read(pdev->pc, pdev->tag, PCI_ROM_REG), m;
+
+	pci_conf_write(pdev->pc, pdev->tag, PCI_ROM_REG, ~PCI_ROM_ENABLE);
+	m = pci_conf_read(pdev->pc, pdev->tag, PCI_ROM_REG);
+	pci_conf_write(pdev->pc, pdev->tag, PCI_ROM_REG, r);
+	*len = PCI_ROM_SIZE(m);
+	return (freetnu_ioremap(PCI_ROM_ADDR(r), *len));
+}
+
+void
+pci_unmap_rom(struct pci_dev *pdev, void __iomem *va)
+{
+	freetnu_iounmap(va);
+}
+
+/* another function of the machine: only its registers are for asking */
+struct pci_dev *
+pci_get_domain_bus_and_slot(int domain, unsigned int bus, unsigned int devfn)
+{
+	struct pci_dev *p = kzalloc(sizeof(*p), GFP_KERNEL);
+	pcireg_t id;
+
+	p->pc = cards->pa->pa_pc;
+	p->tag = pci_make_tag(p->pc, bus, PCI_SLOT(devfn), PCI_FUNC(devfn));
+	id = pci_conf_read(p->pc, p->tag, PCI_ID_REG);
+	if (PCI_VENDOR(id) == PCI_VENDOR_INVALID) {
+		kfree(p);
+		return (NULL);
+	}
+	p->devfn = devfn;
+	p->vendor = PCI_VENDOR(id);
+	p->device = PCI_PRODUCT(id);
+	return (p);
+}
+
 void __iomem *
 freetnu_ioremap_wc(phys_addr_t pa, size_t len)
 {
-	bus_space_tag_t t = cards->pa->pa_memt;
-	bus_space_handle_t h;
-
-	if (len == 0 || bus_space_map(t, pa, len,
-	    BUS_SPACE_MAP_LINEAR | BUS_SPACE_MAP_PREFETCHABLE, &h) != 0)
-		return (NULL);
-	return (bus_space_vaddr(t, h));
+	return (io_map(pa, len, BUS_SPACE_MAP_PREFETCHABLE));
 }
 
 long
