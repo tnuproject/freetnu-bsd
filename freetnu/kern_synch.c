@@ -58,19 +58,32 @@ int	nowake;			/* a channel nobody wakes: sleep for a time */
 int	safepri = IPL_NONE;
 
 /*
- * The task between sleep_setup() and sleep_finish(). Nothing else runs in
- * between (no preemption in the kernel, one lock), but the task itself may
- * cause its own wake-up there: msleep() releases a mutex, which lowers the
- * interrupt priority level, which runs a pending timeout that calls
- * wakeup(). That wake-up must count.
+ * The tasks between sleep_setup() and sleep_finish(). A wake-up that comes
+ * there must count. The task may cause it itself: msleep() releases a mutex,
+ * which lowers the interrupt priority level, which runs a pending timeout
+ * that calls wakeup(). And Linux code does a lot between set_current_state()
+ * and schedule(), waiting for a lock too: then others run, and are set up at
+ * the same time. (The tasks on the list are alive: each takes itself off.)
  */
-static struct proc *setup_proc;
-static int	setup_woken;
+#define NSETUP	32
+static struct { struct proc *p; int woken; } setups[NSETUP];
+
+static int
+setup_slot(struct proc *p)
+{
+	int i;
+
+	for (i = 0; i < NSETUP; i++)
+		if (setups[i].p == p)
+			return (i);
+	return (-1);
+}
 
 void
 sleep_setup(const volatile void *ident, int prio, const char *wmesg)
 {
 	struct proc *p = curproc;
+	int i;
 
 #ifdef DIAGNOSTIC
 	if (p->p_wchan != NULL && panicstr == NULL)
@@ -84,8 +97,13 @@ sleep_setup(const volatile void *ident, int prio, const char *wmesg)
 		atomic_setbits_int(&p->p_flag, P_SINTR);
 	else
 		atomic_clearbits_int(&p->p_flag, P_SINTR);
-	setup_proc = p;
-	setup_woken = 0;
+	i = setup_slot(p);
+	if (i < 0)
+		i = setup_slot(NULL);
+	if (i >= 0) {
+		setups[i].p = p;
+		setups[i].woken = 0;
+	}
 }
 
 int
@@ -94,14 +112,15 @@ sleep_finish(uint64_t nsecs, int do_sleep)
 	struct proc *p = curproc;
 	const volatile void *ident = p->p_wchan;
 	int catch = (p->p_flag & P_SINTR) != 0;
-	int woken = setup_woken;
+	int i = setup_slot(p), woken = i >= 0 && setups[i].woken;
 	uint64_t ms;
 	int s, r;
 
 	p->p_wchan = NULL;
 	p->p_wmesg = NULL;
 	atomic_clearbits_int(&p->p_flag, P_SINTR);
-	setup_proc = NULL;
+	if (i >= 0)
+		setups[i].p = NULL;
 
 	if (!do_sleep || woken)
 		return (0);
@@ -143,11 +162,13 @@ void
 freetnu_survived(void)
 {
 	struct cpu_info *ci = curcpu();
+	int i;
 
 	panicstr = NULL;
 	ci->ci_panicbuf[0] = '\0';
-	setup_proc = NULL;
-	setup_woken = 0;
+	i = setup_slot(curproc);
+	if (i >= 0)
+		setups[i].p = NULL;
 	splx(IPL_NONE);
 }
 
@@ -214,11 +235,14 @@ rwsleep(const volatile void *ident, struct rwlock *rwl, int priority,
 void
 wakeup_n(const volatile void *ident, int n)
 {
-	if (setup_proc != NULL && setup_proc->p_wchan == ident) {
-		setup_woken = 1;
-		if (n == 1)
-			return;
-	}
+	int i;
+
+	for (i = 0; i < NSETUP; i++)
+		if (setups[i].p != NULL && setups[i].p->p_wchan == ident) {
+			setups[i].woken = 1;
+			if (n == 1)
+				return;
+		}
 	if (n == 1)
 		freetnu_kwakeup(ident, 1);
 	else
@@ -241,10 +265,13 @@ struct mutex sched_lock = MUTEX_INITIALIZER(IPL_SCHED);
 void
 unsleep(struct proc *p)
 {
+	int i;
+
 	p->p_wchan = NULL;
 	p->p_wmesg = NULL;
-	if (setup_proc == p)
-		setup_proc = NULL;
+	i = setup_slot(p);
+	if (i >= 0)
+		setups[i].p = NULL;
 }
 
 int
@@ -252,8 +279,10 @@ wakeup_proc(struct proc *p)
 {
 	const volatile void *ident = p->p_wchan;
 
-	if (setup_proc == p) {
-		setup_woken = 1;
+	int i = setup_slot(p);
+
+	if (i >= 0) {
+		setups[i].woken = 1;
 		return (1);
 	}
 	/* asleep: sleep_finish() took p_wchan down, the channel is the task */
