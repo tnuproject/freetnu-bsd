@@ -1254,6 +1254,11 @@ u_int8_t *
 ieee80211_add_rsnxe(u_int8_t *frm, struct ieee80211com *ic,
     const struct ieee80211_node *ni)
 {
+#ifdef __FreeTNU__
+	/* only if the access point can do it too */
+	if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) == 0)
+		return frm;
+#endif
 	*frm++ = IEEE80211_ELEMID_RSNXE;
 	*frm++ = 1;
 	*frm++ = IEEE80211_RSNXECAP_H2E;
@@ -1561,6 +1566,12 @@ ieee80211_add_sae_commit(u_int8_t *frm, struct ieee80211com *ic,
 	LE_WRITE_2(frm, IEEE80211_SAE_CURVE_ID_P256);
 	frm += 2;
 
+#ifdef __FreeTNU__
+	if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) == 0) {
+		memcpy(frm, ni->ni_sae.sae_token, ni->ni_sae.sae_tokenlen);
+		frm += ni->ni_sae.sae_tokenlen;
+	}
+#endif
 	memcpy(frm, commit_scalar, scalar_len);
 	frm += scalar_len;
 
@@ -1570,6 +1581,17 @@ ieee80211_add_sae_commit(u_int8_t *frm, struct ieee80211com *ic,
 	memcpy(frm, commit_element_y, element_y_len);
 	frm += element_y_len;
 
+#ifdef __FreeTNU__
+	if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) &&
+	    ni->ni_sae.sae_tokenlen != 0) {
+		/* the element Anti-Clogging Token Container */
+		*frm++ = IEEE80211_ELEMID_EXTENSION;
+		*frm++ = ni->ni_sae.sae_tokenlen + 1;
+		*frm++ = 93;
+		memcpy(frm, ni->ni_sae.sae_token, ni->ni_sae.sae_tokenlen);
+		frm += ni->ni_sae.sae_tokenlen;
+	}
+#endif
 	return frm;
 }
 
@@ -1637,6 +1659,22 @@ ieee80211_get_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
 	    (ic->ic_xflags & IEEE80211_F_SAE_PWE) &&
 	    status == IEEE80211_STATUS_SUCCESS) {
 		if (seq == IEEE80211_AUTH_OPEN_REQUEST) {
+#ifdef __FreeTNU__
+			if (ni->ni_sae.sae_state == SAE_STATE_NOTHING &&
+			    ni->ni_sae.sae_again != 0) {
+				/* the same commit once more, with a token */
+				memcpy(commit_scalar, ni->ni_sae.sae_scalar,
+				    sizeof(commit_scalar));
+				memcpy(commit_element_x,
+				    ni->ni_sae.sae_element_x,
+				    sizeof(commit_element_x));
+				memcpy(commit_element_y,
+				    ni->ni_sae.sae_element_y,
+				    sizeof(commit_element_y));
+				memcpy(rand, ni->ni_sae.sae_rand, sizeof(rand));
+				sae_commit = 1;
+			} else
+#endif
 			if (ni->ni_sae.sae_state == SAE_STATE_NOTHING &&
 			    ieee80211_sae_derive_commit_elem(commit_scalar,
 			    commit_element_x, commit_element_y, rand,
@@ -1669,9 +1707,22 @@ ieee80211_get_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
 		status = IEEE80211_STATUS_H2E;
 		sae_len = 2 + sizeof(commit_scalar) +
 		    sizeof(commit_element_x) + sizeof(commit_element_y);
+#ifdef __FreeTNU__
+		if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) == 0) {
+			status = IEEE80211_STATUS_SUCCESS;
+			sae_len += ni->ni_sae.sae_tokenlen;
+		} else if (ni->ni_sae.sae_tokenlen != 0)
+			sae_len += 3 + ni->ni_sae.sae_tokenlen;
+#endif
 	} else if (sae_confirm)
 		sae_len = 2 + SHA256_DIGEST_LENGTH;
 
+#ifdef __FreeTNU__
+	/* (a token may need a larger buffer; this leaves room for the header) */
+	if (sae_len != 0)
+		m = ieee80211_getmgmt(M_DONTWAIT, MT_DATA, 2 * 3 + sae_len);
+	else
+#endif
 	MGETHDR(m, M_DONTWAIT, MT_DATA);
 	if (m == NULL)
 		return NULL;

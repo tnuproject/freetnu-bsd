@@ -1480,8 +1480,12 @@ ieee80211_node_join_bss(struct ieee80211com *ic, struct ieee80211_node *selbs)
 
 		/* Prepare WPA3 SAE handshake if needed. */
 		if (ieee80211_node_allow_wpa3(ic, ni)) {
+#ifdef __FreeTNU__
+			if (freetnu_wlan_sae_pwe(ic, ni)) {
+#else
 			if (ieee80211_sae_derive_password_elem(ic->ic_sae_pwe,
 			    ic->ic_sae_pt, ic->ic_myaddr, ni->ni_macaddr)) {
+#endif
 				/* We don't have the PWE. Disable WPA3. */
 				ic->ic_flags &= ~IEEE80211_F_SAE_PT;
 				ic->ic_xflags &= ~IEEE80211_F_SAE_PWE;
@@ -1753,6 +1757,17 @@ ieee80211_node_allow_wpa3(struct ieee80211com *ic,
 	if ((ni->ni_rsnakms & IEEE80211_AKM_SAE) == 0)
 		return 0;
 
+#ifdef __FreeTNU__
+	/*
+	 * Without hash-to-element the password element comes from Rust, in
+	 * a time that does not depend on the password. A network that has
+	 * WPA2 as well is joined with that when SAE came to nothing twice
+	 * (not when the password was wrong).
+	 */
+	if (ic->ic_sae_failed >= 2 && (ni->ni_supported_rsnakms &
+	    (IEEE80211_AKM_PSK | IEEE80211_AKM_SHA256_PSK)))
+		return 0;
+#else
 	/*
 	 * We require the peer to support hash-to-element.
 	 * Hunting-and-pecking key derivation is not implemented to
@@ -1760,6 +1775,7 @@ ieee80211_node_allow_wpa3(struct ieee80211com *ic,
 	 */
 	if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) == 0)
 		return 0;
+#endif
 
 	return 1;
 }

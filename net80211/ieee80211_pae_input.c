@@ -379,6 +379,9 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
 	const u_int8_t *rsnie1, *rsnie2, *gtk, *igtk;
 	u_int16_t info, reason = 0;
 	int keylen, deferlink = 0;
+#ifdef __FreeTNU__
+	u_int8_t rsnxecaps = 0;
+#endif
 
 #ifndef IEEE80211_STA_ONLY
 	if (ic->ic_opmode != IEEE80211_M_STA &&
@@ -453,6 +456,12 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
 				rsnie2 = frm;
 			/* ignore others if more than two RSN IEs */
 			break;
+#ifdef __FreeTNU__
+		case IEEE80211_ELEMID_RSNXE:
+			if (frm[1] >= 1)
+				rsnxecaps = frm[2];
+			break;
+#endif
 		case IEEE80211_ELEMID_VENDOR:
 			if (frm[1] < 4)
 				break;
@@ -511,6 +520,14 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
 		reason = IEEE80211_REASON_RSN_DIFFERENT_IE;
 		goto deauth;
 	}
+#ifdef __FreeTNU__
+	/* the same for hash-to-element, which somebody may have hidden */
+	if (ni->ni_rsnakms == IEEE80211_AKM_SAE &&
+	    ((rsnxecaps ^ ni->ni_rsnxecaps) & IEEE80211_RSNXECAP_H2E)) {
+		reason = IEEE80211_REASON_RSN_DIFFERENT_IE;
+		goto deauth;
+	}
+#endif
 
 	/*
 	 * If a second RSN information element is present, use its pairwise

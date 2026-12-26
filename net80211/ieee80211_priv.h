@@ -79,6 +79,10 @@ struct ieee80211_rsnparams {
 };
 
 /* WPA3/SAE related functions */
+#ifdef __FreeTNU__
+/* in freetnu/if_wlan.c */
+int freetnu_wlan_sae_pwe(struct ieee80211com *, const struct ieee80211_node *);
+#endif
 int ieee80211_sae_derive_password_elem(uint8_t *, const uint8_t *,
     const uint8_t *, const uint8_t *);
 int ieee80211_sae_derive_commit_elem(uint8_t *, uint8_t *, uint8_t *, uint8_t *,

@@ -2,7 +2,7 @@
  * wlsim: a wireless card that does not exist, for testing net80211 and the
  * way networks are joined on machines without a radio (boot option
  * `wlansim`). The access points at the other end, with their half of the
- * WPA2 handshake, encryption and a DHCP server, are in Rust and share no
+ * WPA2 and WPA3 handshakes, encryption and a DHCP server, are in Rust and share no
  * code with OpenBSD's: kernel/src/drivers/net/wlsim.rs.
  *
  * It is as small as a driver for net80211 can be: one 802.11b/g/n station
@@ -209,7 +209,7 @@ freetnu_wlsim_attach(void)
 	ic->ic_opmode = IEEE80211_M_STA;
 	ic->ic_state = IEEE80211_S_INIT;
 	ic->ic_caps = IEEE80211_C_RSN | IEEE80211_C_SHSLOT |
-	    IEEE80211_C_SHPREAMBLE;
+	    IEEE80211_C_SHPREAMBLE | IEEE80211_C_MFP;
 	ic->ic_htcaps = IEEE80211_HTCAP_SGI20;
 	ic->ic_sup_mcs[0] = 0xff;
 	ic->ic_tx_mcs_set = IEEE80211_TX_MCS_SET_DEFINED;

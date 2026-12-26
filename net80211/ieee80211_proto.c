@@ -1044,6 +1044,17 @@ ieee80211_auth_sae_failure(struct ieee80211com *ic, struct ieee80211_node *ni,
 {
 	struct ifnet *ifp = &ic->ic_if;
 
+#ifdef __FreeTNU__
+	/*
+	 * Once both sides have sent their half, only the password can be
+	 * wrong. Some access points are silent then.
+	 */
+	if ((ni->ni_sae.sae_state & SAE_EVENT_CONFIRM_SENT) == 0) {
+		if (ic->ic_sae_failed < 255)
+			ic->ic_sae_failed++;
+	} else if (ic->ic_refused < 250)
+		ic->ic_refused += status == IEEE80211_STATUS_TIMEOUT ? 1 : 2;
+#endif
 	memset(&ni->ni_sae, 0, sizeof(ni->ni_sae));
 	ni->ni_sae.sae_state = SAE_STATE_NOTHING;
 
@@ -1102,6 +1113,44 @@ ieee80211_sae_timer(struct ieee80211_node *ni, int auth_seq)
 	}
 }
 
+#ifdef __FreeTNU__
+/*
+ * A busy access point does not calculate before the station has shown that it
+ * receives what is sent to its address: the commit goes out again, with the
+ * token that was in the answer.
+ */
+static void
+ieee80211_sae_token(struct ieee80211com *ic, struct ieee80211_node *ni,
+    const uint8_t *data, size_t len)
+{
+	struct ieee80211_sae *sae = &ni->ni_sae;
+
+	if (len < 2)
+		return;
+	data += 2;	/* the group */
+	len -= 2;
+	if ((ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E) && len > 3 &&
+	    data[0] == IEEE80211_ELEMID_EXTENSION && data[2] == 93) {
+		data += 3;
+		len -= 3;
+	}
+	/* (it must fit in an element, and in a frame) */
+	if (len == 0 || len >= sizeof(sae->sae_token))
+		return;
+	memcpy(sae->sae_token, data, len);
+	sae->sae_tokenlen = len;
+	sae->sae_again++;
+	sae->sae_state = SAE_STATE_NOTHING;
+	timeout_del(&ni->ni_sae_to);
+	ic->ic_mgt_timer = 0;
+	if (IEEE80211_SEND_MGMT(ic, ni, IEEE80211_FC0_SUBTYPE_AUTH,
+	    IEEE80211_AUTH_OPEN_REQUEST) == 0)
+		ieee80211_sae_timer(ni, IEEE80211_AUTH_OPEN_REQUEST);
+	else
+		ieee80211_auth_sae_failure(ic, ni, IEEE80211_STATUS_OTHER);
+}
+#endif
+
 void
 ieee80211_auth_sae(struct ieee80211com *ic, const struct ieee80211_frame *wh,
     const uint8_t *sae_data, size_t sae_len, struct ieee80211_node *ni,
@@ -1126,7 +1175,21 @@ ieee80211_auth_sae(struct ieee80211com *ic, const struct ieee80211_frame *wh,
 			if (ni->ni_sae.sae_state != SAE_STATE_COMMITTED)
 				goto discard;
 
+#ifdef __FreeTNU__
+			if (status == IEEE80211_STATUS_ANTI_CLOGGING &&
+			    ni->ni_sae.sae_again < 3) {
+				ieee80211_sae_token(ic, ni, sae_data, sae_len);
+				return;
+			}
+			/* further elements may follow with hash-to-element */
+			if (sae_len > IEEE80211_SAE_COMMIT_MIN_LEN)
+				sae_len = IEEE80211_SAE_COMMIT_MIN_LEN;
+			if (status != ((ni->ni_rsnxecaps &
+			    IEEE80211_RSNXECAP_H2E) ? IEEE80211_STATUS_H2E :
+			    IEEE80211_STATUS_SUCCESS) ||
+#else
 			if (status != IEEE80211_STATUS_H2E ||
+#endif
 			    sae_len < IEEE80211_SAE_COMMIT_MIN_LEN ||
 			    ieee80211_sae_verify_commit_elem(&scalar,
 			    &element_x, &element_y, sae_data, sae_len,
@@ -1198,6 +1261,9 @@ ieee80211_auth_sae(struct ieee80211com *ic, const struct ieee80211_frame *wh,
 				    ifp->if_xname, status,
 				    ether_sprintf((u_int8_t *)wh->i_addr3));
 			}
+#ifdef __FreeTNU__
+			ic->ic_sae_failed = 0;
+#endif
 	
 			/* XXX not here! */
 			ic->ic_bss->ni_flags &= ~IEEE80211_NODE_TXRXPROT;
@@ -1286,6 +1352,10 @@ ieee80211_check_wpa_supplicant_failure(struct ieee80211com *ic,
 	if (ni->ni_rsn_supp_state != RSNA_SUPP_PTKNEGOTIATING)
 		return;
 
+#ifdef __FreeTNU__
+	if (ic->ic_refused < 250)
+		ic->ic_refused++;
+#endif
 	ni->ni_assoc_fail |= IEEE80211_NODE_ASSOCFAIL_WPA_KEY;
 
 	if (ni != ic->ic_bss)
@@ -1460,6 +1530,12 @@ justcleanup:
 		break;
 	case IEEE80211_S_AUTH:
 		timeout_del(&ni->ni_sae_to);
+#ifdef __FreeTNU__
+		/* SAE begins anew, also with an access point that knew us */
+		if (ostate != IEEE80211_S_RUN ||
+		    mgt != IEEE80211_FC0_SUBTYPE_AUTH)
+			explicit_bzero(&ni->ni_sae, sizeof(ni->ni_sae));
+#endif
 		if (ostate == IEEE80211_S_RUN)
 			ieee80211_check_wpa_supplicant_failure(ic, ni);
 		ni->ni_rsn_supp_state = RSNA_SUPP_INITIALIZE;

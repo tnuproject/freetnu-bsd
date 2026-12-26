@@ -2,7 +2,7 @@
  * Joining wireless networks, for FreeTNU's `wifi` command.
  *
  * A wireless driver from OpenBSD brings net80211(9) with it: scanning,
- * association, the WPA2 handshake, encryption, rates and aggregation all
+ * association, WPA2 and WPA3, encryption, rates and aggregation all
  * happen there and in the driver. FreeTNU's stack sees an interface that
  * takes Ethernet frames and has a link once the network is joined; what is
  * left to do is what ifconfig(8) does on OpenBSD: say which network, with
@@ -46,9 +46,14 @@ struct freetnu_wlan_node {
 	uint8_t		 n_ssid[IEEE80211_NWID_LEN];
 	uint8_t		 n_channel;
 	int8_t		 n_dbm;
-	uint8_t		 n_rsn;		/* 1 WPA1, 2 WPA2, 4 WPA3 only */
+	/* 1 WPA1, 2 WPA2 and 4 WPA3 with a password, 8 802.1X, 16 others */
+	uint8_t		 n_rsn;
 	uint8_t		 n_privacy;
-	uint8_t		 n_pad;
+	/* of the station itself: how it is or will be joined, as in n_rsn
+	 * (6: WPA2 with SHA-256) */
+	uint8_t		 n_akm;
+	uint8_t		 n_refused;	/* times the password was wrong */
+	uint8_t		 n_mfp;		/* the card can do WPA3 */
 	uint16_t	 n_intval;
 };
 
@@ -57,11 +62,15 @@ int	freetnu_wlan_state(struct freetnu_if *, struct freetnu_wlan_node *);
 int	freetnu_wlan_nodes(struct freetnu_if *, struct freetnu_wlan_node *,
 	    int);
 void	freetnu_wlan_join(struct freetnu_if *, const uint8_t *, size_t,
-	    const uint8_t *);
+	    const uint8_t *, const uint8_t *, const uint8_t *, size_t);
 void	freetnu_wlan_leave(struct freetnu_if *);
 int	freetnu_wlan_count(struct freetnu_if *, int, const char **,
 	    uint32_t *);
 int	freetnu_wlan_scan(struct freetnu_if *);
+
+/* In Rust (net/wlan/sae.rs). */
+int	freetnu_sae_hunt(const uint8_t *, size_t, const uint8_t *,
+	    const uint8_t *, uint8_t *);
 
 int
 freetnu_wlan_is(struct ifnet *ifp)
@@ -109,11 +118,31 @@ freetnu_wlan_node(struct ieee80211com *ic, const struct ieee80211_node *ni,
 	if (ni->ni_rsnprotos & IEEE80211_PROTO_WPA)
 		n->n_rsn |= 1;
 	if (ni->ni_rsnprotos & IEEE80211_PROTO_RSN) {
-		if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
-			n->n_rsn |= 4;
-		else
+		if (ni->ni_supported_rsnakms &
+		    (IEEE80211_AKM_PSK | IEEE80211_AKM_SHA256_PSK))
 			n->n_rsn |= 2;
+		if (ni->ni_supported_rsnakms & IEEE80211_AKM_SAE)
+			n->n_rsn |= 4;
+		if (ni->ni_supported_rsnakms &
+		    (IEEE80211_AKM_8021X | IEEE80211_AKM_SHA256_8021X))
+			n->n_rsn |= 8;
+		if ((n->n_rsn & (2 | 4 | 8)) == 0)
+			n->n_rsn |= 16;	/* one that net80211 has no name for */
 	}
+}
+
+/*
+ * The password element of WPA3 for this access point: hash-to-element, or
+ * hunting and pecking for those that came before it.
+ */
+int
+freetnu_wlan_sae_pwe(struct ieee80211com *ic, const struct ieee80211_node *ni)
+{
+	if (ni->ni_rsnxecaps & IEEE80211_RSNXECAP_H2E)
+		return (ieee80211_sae_derive_password_elem(ic->ic_sae_pwe,
+		    ic->ic_sae_pt, ic->ic_myaddr, ni->ni_macaddr));
+	return (freetnu_sae_hunt(ic->ic_sae_pass, ic->ic_sae_passlen,
+	    ic->ic_myaddr, ni->ni_macaddr, ic->ic_sae_pwe));
 }
 
 /* Where the station is; `n` describes the network it is in or joining. */
@@ -126,8 +155,16 @@ freetnu_wlan_state(struct freetnu_if *fi, struct freetnu_wlan_node *n)
 	if (fi->fi_dead || !ISSET(fi->fi_ifp->if_flags, IFF_RUNNING) ||
 	    ic->ic_bss == NULL)
 		return (IEEE80211_S_INIT);
-	if (ic->ic_state >= IEEE80211_S_AUTH)
+	if (ic->ic_state >= IEEE80211_S_AUTH) {
 		freetnu_wlan_node(ic, ic->ic_bss, n);
+		if (ISSET(ic->ic_flags, IEEE80211_F_RSNON))
+			n->n_akm =
+			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_SAE ? 4 :
+			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_SHA256_PSK ?
+			    6 : 2;
+	}
+	n->n_refused = ic->ic_refused;
+	n->n_mfp = (ic->ic_caps & IEEE80211_C_MFP) != 0;
 	/* associated, but the keys are not agreed on yet: 5 */
 	if (ic->ic_state == IEEE80211_S_RUN &&
 	    !LINK_STATE_IS_UP(fi->fi_ifp->if_link_state))
@@ -189,10 +226,14 @@ freetnu_wlan_count(struct freetnu_if *fi, int i, const char **name,
 	return (0);
 }
 
-/* `psk`: 32 bytes, or NULL for an open network. */
+/*
+ * `psk`: 32 bytes, or NULL for an open network. `pt`: 64 bytes, what WPA3
+ * makes its password element from, or NULL if it cannot be used; `pass`: the
+ * password itself, for access points that need it.
+ */
 void
 freetnu_wlan_join(struct freetnu_if *fi, const uint8_t *ssid, size_t len,
-    const uint8_t *psk)
+    const uint8_t *psk, const uint8_t *pt, const uint8_t *pass, size_t plen)
 {
 	if (fi->fi_dead || len > sizeof(fi->fi_ssid))
 		return;
@@ -203,6 +244,15 @@ freetnu_wlan_join(struct freetnu_if *fi, const uint8_t *ssid, size_t len,
 	fi->fi_has_psk = psk != NULL;
 	if (psk != NULL)
 		memcpy(fi->fi_psk, psk, sizeof(fi->fi_psk));
+	explicit_bzero(fi->fi_pt, sizeof(fi->fi_pt));
+	explicit_bzero(fi->fi_pass, sizeof(fi->fi_pass));
+	fi->fi_has_pt = pt != NULL && plen <= sizeof(fi->fi_pass);
+	fi->fi_pass_len = 0;
+	if (fi->fi_has_pt) {
+		memcpy(fi->fi_pt, pt, sizeof(fi->fi_pt));
+		memcpy(fi->fi_pass, pass, plen);
+		fi->fi_pass_len = plen;
+	}
 	fi->fi_wlan_changed = 1;
 	fi->fi_tries = 0;
 	task_add(systq, &fi->fi_task);
@@ -212,7 +262,7 @@ void
 freetnu_wlan_leave(struct freetnu_if *fi)
 {
 	fi->fi_scan_until = 0;
-	freetnu_wlan_join(fi, NULL, 0, NULL);
+	freetnu_wlan_join(fi, NULL, 0, NULL, NULL, NULL, 0);
 }
 
 int
@@ -238,6 +288,7 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	struct ifnet *ifp = fi->fi_ifp;
 	struct ieee80211com *ic = (void *)ifp;
 	struct ieee80211_wpapsk psk;
+	struct ieee80211_wpasae sae;
 	struct ieee80211_wpaparams wpa;
 	struct ifreq ifr;
 	int left;
@@ -284,6 +335,11 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	ic->ic_flags &= ~IEEE80211_F_AUTO_JOIN;
 	ieee80211_disable_rsn(ic);
 	ieee80211_disable_wep(ic);
+	ic->ic_flags &= ~IEEE80211_F_SAE_PT;
+	explicit_bzero(ic->ic_sae_pass, sizeof(ic->ic_sae_pass));
+	ic->ic_sae_passlen = 0;
+	ic->ic_sae_failed = 0;
+	ic->ic_refused = 0;
 
 	if (fi->fi_ssid_len == 0 || !fi->fi_has_psk)
 		return;
@@ -295,8 +351,8 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	explicit_bzero(&psk, sizeof(psk));
 
 	/*
-	 * WPA2 with AES. WPA1 and TKIP are broken and stay off, WEP too;
-	 * WPA3 needs a password element that is not computed here.
+	 * WPA3 and WPA2 with AES, whichever is the best that both sides can
+	 * do. WPA1 and TKIP are broken and stay off, WEP too.
 	 */
 	memset(&wpa, 0, sizeof(wpa));
 	wpa.i_enabled = 1;
@@ -304,6 +360,16 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	wpa.i_akms = IEEE80211_WPA_AKM_PSK;
 	if (ic->ic_caps & IEEE80211_C_MFP)
 		wpa.i_akms |= IEEE80211_WPA_AKM_SHA256_PSK;
+	if ((ic->ic_caps & IEEE80211_C_MFP) && fi->fi_has_pt) {
+		memset(&sae, 0, sizeof(sae));
+		sae.i_enabled = 1;
+		memcpy(sae.i_pt, fi->fi_pt, sizeof(sae.i_pt));
+		(void)ieee80211_ioctl(ifp, SIOCS80211WPASAE, (caddr_t)&sae);
+		explicit_bzero(&sae, sizeof(sae));
+		memcpy(ic->ic_sae_pass, fi->fi_pass, fi->fi_pass_len);
+		ic->ic_sae_passlen = fi->fi_pass_len;
+		wpa.i_akms |= IEEE80211_WPA_AKM_SAE;
+	}
 	if (ieee80211_ioctl(ifp, SIOCS80211WPAPARMS, (caddr_t)&wpa) == ENODEV)
 		printf("%s: this card cannot do WPA2\n", ifp->if_xname);
 }

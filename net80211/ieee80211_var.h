@@ -357,6 +357,13 @@ struct ieee80211com {
 #endif
 	u_int8_t		ic_sae_pt[IEEE80211_SAE_MAX_ECC_PRIME_LEN * 2];
 	u_int8_t		ic_sae_pwe[IEEE80211_SAE_MAX_ECC_PRIME_LEN * 2];
+#ifdef __FreeTNU__
+	/* for access points without hash-to-element */
+	u_int8_t		ic_sae_pass[64];
+	u_int8_t		ic_sae_passlen;
+	u_int8_t		ic_sae_failed;	/* times, not by the key */
+	u_int8_t		ic_refused;	/* times the key was wrong */
+#endif
 
 	TAILQ_HEAD(, ieee80211_pmk) ic_pmksa;	/* PMKSA cache */
 	u_int			ic_rsnprotos;

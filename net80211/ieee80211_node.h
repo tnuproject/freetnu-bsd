@@ -235,6 +235,12 @@ struct ieee80211_sae {
 	int	sae_state;
 	uint16_t sae_send_confirm;
 	uint16_t sae_peer_send_confirm;
+#ifdef __FreeTNU__
+	/* what a busy access point wants to see again, and how often */
+	uint8_t	sae_token[255];
+	uint8_t	sae_tokenlen;
+	uint8_t	sae_again;
+#endif
 };
 
 struct ieee80211_rxinfo {

@@ -34,6 +34,11 @@ struct freetnu_if {
 	int			 fi_ssid_len;	/* 0: no network wanted */
 	int			 fi_has_psk;
 	uint8_t			 fi_psk[32];
+	/* WPA3: its password element before the addresses, the password */
+	int			 fi_has_pt;
+	uint8_t			 fi_pt[64];
+	uint8_t			 fi_pass[64];
+	int			 fi_pass_len;
 };
 
 int	freetnu_wlan_is(struct ifnet *);
