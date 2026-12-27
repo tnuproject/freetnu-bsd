@@ -53,6 +53,7 @@ struct lxm {
 	struct cfg80211_chan_def home;		/* where the access point is */
 	int			 on_channel;
 	int			 started, dead;
+	int			 prepared;	/* the driver stays on the channel for this kind of frame */
 	unsigned int		 filter;
 
 	struct ieee80211_scan_request *scan;	/* the one in progress */
@@ -118,6 +119,7 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	if (m == NULL)
 		return (NULL);
 	m->ops = ops;
+	m->prepared = -1;
 	m->hw.priv = (char *)m + roundup2(sizeof(*m), CACHE_LINE_SIZE);
 	m->hw.wiphy = &m->wiphy;
 	m->hw.queues = 1;
@@ -595,10 +597,18 @@ static void
 set_filter(struct lxm *m, unsigned int f)
 {
 	unsigned int all = f;
+	struct netdev_hw_addr_list l;
+	u64 groups = 0;
 
 	if (m->ops->configure_filter == NULL)
 		return;
-	m->ops->configure_filter(&m->hw, m->filter ^ f, &all, 0);
+	if (m->ops->prepare_multicast != NULL) {
+		/* more groups than any card can tell apart: it takes them all */
+		INIT_LIST_HEAD(&l.list);
+		l.count = INT_MAX;
+		groups = m->ops->prepare_multicast(&m->hw, &l);
+	}
+	m->ops->configure_filter(&m->hw, m->filter ^ f, &all, groups);
 	m->filter = all;
 }
 
@@ -986,8 +996,22 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	struct lx_rx r;
 	uint8_t *data;
 	void *b;
-	int n = s->len, hl;
+	int n, hl, iv = 0, notes = 0;
 
+	/* What a listener would like to know of the frame may lie before it. */
+	if (st->flag & RX_FLAG_RADIOTAP_VHT)
+		notes += sizeof(struct ieee80211_radiotap_vht);
+	if (st->flag & RX_FLAG_RADIOTAP_HE)
+		notes += sizeof(struct ieee80211_radiotap_he);
+	if (st->flag & RX_FLAG_RADIOTAP_HE_MU)
+		notes += sizeof(struct ieee80211_radiotap_he_mu);
+	if (st->flag & RX_FLAG_RADIOTAP_LSIG)
+		notes += sizeof(struct ieee80211_radiotap_lsig);
+	if (st->flag & RX_FLAG_RADIOTAP_TLV_AT_END)
+		notes = skb_mac_header(s) - s->data;
+	if (notes < 0 || notes > s->len || (notes > 0 && skb_pull(s, notes) == NULL))
+		goto done;
+	n = s->len;
 	if (ieee80211_hw_check(hw, RX_INCLUDES_FCS))
 		n -= FCS_LEN;
 	if (m->net == NULL || !m->started || n < 16 || pskb_may_pull(s, 24) == 0 ||
@@ -1010,8 +1034,13 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 		/* (without its number it has not got its sum either) */
 		if (!(st->flag & (RX_FLAG_MIC_STRIPPED | RX_FLAG_IV_STRIPPED)))
 			n -= IEEE80211_CCMP_MIC_LEN;
-		if (st->flag & RX_FLAG_IV_STRIPPED)
+		/* A driver with several queues has compared the number itself, for
+		   each queue; here the frames of all of them come in any order. */
+		else if (st->flag & RX_FLAG_PN_VALIDATED)
+			iv = IEEE80211_CCMP_HDR_LEN;
+		if (iv != 0 || (st->flag & RX_FLAG_IV_STRIPPED))
 			h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_PROTECTED);
+		n -= iv;
 		if (n < hl)
 			goto done;
 	}
@@ -1020,7 +1049,7 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	b = lxn_rx_buffer(n, &data);
 	if (b == NULL)
 		goto done;
-	if (skb_copy_bits(s, 0, data, n) != 0) {
+	if (skb_copy_bits(s, 0, data, hl) != 0 || skb_copy_bits(s, hl + iv, data + hl, n - hl) != 0) {
 		/* (its length is wrong) */
 		r.decrypted = 0;
 		memset(data, 0, n);
@@ -1033,6 +1062,20 @@ done:
 }
 
 /* ---- the station that is the access point ---- */
+
+static void
+sta_free(struct lxm *m, struct ieee80211_sta *sta)
+{
+	int i;
+
+	for (i = 0; i < TXQS; i++)
+		if (sta->txq[i] != NULL) {
+			txq_empty(m, sta->txq[i]);
+			kfree(MTXQ(sta->txq[i]));
+		}
+	kfree(MSTA(sta)->rate);
+	kfree(MSTA(sta));
+}
 
 static struct ieee80211_sta *
 sta_new(struct lxm *m, const struct lx_bss *b)
@@ -1055,26 +1098,15 @@ sta_new(struct lxm *m, const struct lx_bss *b)
 	sta->link[0] = &sta->deflink;
 	sta->max_amsdu_subframes = 0;
 	for (i = 0; i < n && m->ops->wake_tx_queue != NULL; i++) {
-		if ((q = kzalloc(txq_size(m), GFP_KERNEL)) == NULL)
-			break;
+		if ((q = kzalloc(txq_size(m), GFP_KERNEL)) == NULL) {
+			/* (drivers take it for granted that all are there) */
+			sta_free(m, sta);
+			return (NULL);
+		}
 		txq_init(m, q, sta, i);
 		sta->txq[i] = &q->txq;
 	}
 	return (sta);
-}
-
-static void
-sta_free(struct lxm *m, struct ieee80211_sta *sta)
-{
-	int i;
-
-	for (i = 0; i < TXQS; i++)
-		if (sta->txq[i] != NULL) {
-			txq_empty(m, sta->txq[i]);
-			kfree(MTXQ(sta->txq[i]));
-		}
-	kfree(MSTA(sta)->rate);
-	kfree(MSTA(sta));
 }
 
 static int
@@ -1267,12 +1299,43 @@ conf_common(struct lxm *m, const struct lx_bss *b)
 	m->bss = *b;
 }
 
+/*
+ * The driver keeps the card on the channel until the answer is here. The
+ * number of the link is 0 for a connection that has only one.
+ */
+static void
+prepare(struct lxm *m, int kind)
+{
+	struct ieee80211_prep_tx_info p;
+
+	m->prepared = kind;
+	if (m->ops->mgd_prepare_tx == NULL)
+		return;
+	memset(&p, 0, sizeof(p));
+	p.subtype = kind;
+	m->ops->mgd_prepare_tx(&m->hw, m->vif, &p);
+}
+
+static void
+answered(struct lxm *m, int success)
+{
+	struct ieee80211_prep_tx_info p;
+
+	if (m->prepared < 0)
+		return;
+	memset(&p, 0, sizeof(p));
+	p.subtype = m->prepared;
+	p.success = success;
+	m->prepared = -1;
+	if (m->ops->mgd_complete_tx != NULL)
+		m->ops->mgd_complete_tx(&m->hw, m->vif, &p);
+}
+
 int
 lxm_join(struct lxm *m, const struct lx_bss *b)
 {
 	struct ieee80211_vif *v = m->vif;
 	struct ieee80211_bss_conf *c;
-	struct ieee80211_prep_tx_info p;
 	int e;
 
 	if (!m->started || v == NULL)
@@ -1302,12 +1365,8 @@ lxm_join(struct lxm *m, const struct lx_bss *b)
 	m->sta->deflink.supp_rates[m->home.chan->band] = c->basic_rates;
 	changed(m, BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_BEACON_INT | BSS_CHANGED_TXPOWER);
 	e = sta_to(m, IEEE80211_STA_NONE);
-	if (e == 0 && m->ops->mgd_prepare_tx != NULL) {
-		memset(&p, 0, sizeof(p));
-		p.subtype = IEEE80211_STYPE_AUTH;
-		p.link_id = -1;
-		m->ops->mgd_prepare_tx(&m->hw, v, &p);
-	}
+	if (e == 0)
+		prepare(m, IEEE80211_STYPE_AUTH);
 out:
 	UNLOCK(m);
 	if (e != 0)
@@ -1373,15 +1432,22 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	if (b->has_he)
 		what |= BSS_CHANGED_HE_BSS_COLOR | BSS_CHANGED_HE_OBSS_PD;
 	changed(m, what);
-	if (m->ops->mgd_complete_tx != NULL) {
-		memset(&p, 0, sizeof(p));
-		p.subtype = IEEE80211_STYPE_ASSOC_REQ;
-		p.success = true;
-		p.link_id = -1;
-		m->ops->mgd_complete_tx(&m->hw, v, &p);
-	}
+	answered(m, 1);
 	UNLOCK(m);
 	return (0);
+}
+
+/* Before each frame that asks to be let in: the first of them is told by lxm_join(). */
+void
+lxm_prepare(struct lxm *m, int assoc)
+{
+	LOCK(m);
+	if (m->started && m->sta != NULL && m->sta_state < IEEE80211_STA_ASSOC) {
+		if (assoc && m->prepared == IEEE80211_STYPE_AUTH)
+			answered(m, 1);
+		prepare(m, assoc ? IEEE80211_STYPE_ASSOC_REQ : IEEE80211_STYPE_AUTH);
+	}
+	UNLOCK(m);
 }
 
 void
@@ -1465,6 +1531,9 @@ leave(struct lxm *m, int tell)
 
 	if (v == NULL)
 		return;
+	if (tell)
+		answered(m, 0);
+	m->prepared = -1;
 	c = &v->bss_conf;
 	if (sta != NULL) {
 		for (i = 0; i < TXQS; i++) {
@@ -1555,7 +1624,7 @@ lxm_key(struct lxm *m, int pairwise, int id, const uint8_t *key, int len, uint64
 	k->iv_len = IEEE80211_CCMP_HDR_LEN;
 	k->keyidx = id;
 	k->keylen = len;
-	k->link_id = -1;
+	k->link_id = pairwise ? -1 : 0;		/* (that of the only link: as Linux numbers them) */
 	k->flags = pairwise ? IEEE80211_KEY_FLAG_PAIRWISE : 0;
 	if (pairwise && m->sta->mfp)
 		k->flags |= IEEE80211_KEY_FLAG_RX_MGMT;
@@ -2008,6 +2077,10 @@ card_on(struct lxm *m)
 
 	m->stopped = 0;
 	e = m->ops->start(&m->hw);
+	if (e == -ERFKILL) {
+		printf("%s: the radio is switched off (a key or a switch of the computer)\n", dev_name(m->dev));
+		return (-EPERM);
+	}
 	if (e != 0) {
 		printf("%s: the card does not start: error %d\n", dev_name(m->dev), e);
 		return (e);

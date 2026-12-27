@@ -648,6 +648,15 @@ static void iwl_mld_destroy_sta(struct ieee80211_sta *sta)
 {
 	struct iwl_mld_sta *mld_sta = iwl_mld_sta_from_mac80211(sta);
 
+#ifdef __FreeTNU__
+	/* the layer drops the keys of a card that was started again without
+	 * asking for each of them to be taken away
+	 */
+	for (int i = 0; i < ARRAY_SIZE(mld_sta->ptk_pn); i++) {
+		kfree(rcu_access_pointer(mld_sta->ptk_pn[i]));
+		RCU_INIT_POINTER(mld_sta->ptk_pn[i], NULL);
+	}
+#endif
 	kfree(mld_sta->dup_data);
 	kfree(mld_sta->mpdu_counters);
 }

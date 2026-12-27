@@ -94,6 +94,7 @@ void	 lxm_stop(struct lxm *);
 int	 lxm_scan(struct lxm *, const struct lx_scan *);
 void	 lxm_scan_stop(struct lxm *);
 int	 lxm_join(struct lxm *, const struct lx_bss *);	/* before it is asked for anything */
+void	 lxm_prepare(struct lxm *, int assoc);	/* before a further request to authenticate, or to associate */
 int	 lxm_assoc(struct lxm *, const struct lx_bss *);
 void	 lxm_authorized(struct lxm *);
 void	 lxm_update(struct lxm *, const struct lx_bss *);	/* protection, slot, queues */
