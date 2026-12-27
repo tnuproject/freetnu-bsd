@@ -375,20 +375,66 @@ lx_devm_kasprintf(struct device *d, const char *f, ...)
 
 /* ---- time ---- */
 
+/*
+ * Whoever waits by itself keeps the kernel lock, and the whole system stands
+ * still. So: only in an interrupt, under a spinlock, and for a moment. That
+ * the level is raised (splnet(), around all that the network code asks for)
+ * says nothing: OpenBSD's code sleeps there, and tsleep() lowers it meanwhile.
+ */
+static int
+may_sleep(void)
+{
+	return (!cold && freetnu_can_sleep() && curcpu()->ci_mutex_level == 0 && freetnu_softintr_state() == 0);
+}
+
+static void
+spin(unsigned long us)
+{
+	for (; us > 1000; us -= 1000)
+		delay(1000);
+	delay(us);
+}
+
 void
 lx_usleep(unsigned long us)
 {
+	static struct proc *who;
+	static uint64_t from, last;
 	static int nobody;
+	uint64_t now;
 
-	/* Under a spinlock, in an interrupt, or for a moment: by waiting. */
-	if (us < 50 || cold || !freetnu_can_sleep() || curcpu()->ci_ilevel != IPL_NONE) {
-		while (us > 0) {
-			delay(min(us, 1000));
-			us -= min(us, 1000);
-		}
+	if (!may_sleep()) {
+		spin(us);
 		return;
 	}
+	if (us < 50) {
+		/* one that asks again and again, for what an interrupt or another thread does, lets them */
+		now = nsecuptime();
+		if (who != curproc || now - last > 100 * 1000) {
+			who = curproc;
+			from = now;
+		}
+		if (now - from < 500 * 1000) {
+			spin(us);
+			last = nsecuptime();
+			return;
+		}
+	}
 	tsleep_nsec(&nobody, PWAIT, "lxsleep", (uint64_t)us * 1000);
+	last = nsecuptime();
+}
+
+/*
+ * In Linux this keeps one processor busy, and calibrations of radios wait so
+ * for tenths of a second. Not in the middle of what a reader (RCU) does.
+ */
+void
+lx_mdelay(unsigned long ms)
+{
+	if (lx_rcu_readers == 0)
+		lx_usleep(ms * 1000);
+	else
+		spin(ms * 1000);
 }
 
 /* ---- RCU ---- */

@@ -754,7 +754,10 @@ drv_tx(struct lxm *m, struct ieee80211_sta *sta, struct sk_buff *s)
 
 	memset(&c, 0, sizeof(c));
 	c.sta = sta;
+	/* (a reader, as in Linux: it does not sleep on the way) */
+	rcu_read_lock();
 	m->ops->tx(&m->hw, &c, s);
+	rcu_read_unlock();
 }
 
 /* For drivers without queues of their own: they give this as theirs. */
@@ -781,7 +784,9 @@ wake(struct lxm *m, struct ieee80211_txq *t)
 		return;
 	/* for those that ask with ieee80211_next_txq() */
 	linuxkpi_ieee80211_schedule_txq(&m->hw, t, false);
+	rcu_read_lock();
 	m->ops->wake_tx_queue(&m->hw, t);
+	rcu_read_unlock();
 }
 
 static void
