@@ -611,6 +611,18 @@ pcn_attach(struct device *parent, struct device *self, void *aux)
 	for (i = 0; i < ETHER_ADDR_LEN; i++)
 		enaddr[i] = bus_space_read_1(sc->sc_st, sc->sc_sh,
 		    PCN32_APROM + i);
+#ifdef __FreeTNU__
+	/* QEMU's gives only whole words, once in 32-bit mode. */
+	if (ETHER_IS_MULTICAST(enaddr)) {
+		uint32_t w[2];
+
+		w[0] = htole32(bus_space_read_4(sc->sc_st, sc->sc_sh,
+		    PCN32_APROM));
+		w[1] = htole32(bus_space_read_4(sc->sc_st, sc->sc_sh,
+		    PCN32_APROM + 4));
+		memcpy(enaddr, w, ETHER_ADDR_LEN);
+	}
+#endif
 #else
 	/*
 	 * The PROM is not used; instead we assume that the MAC address

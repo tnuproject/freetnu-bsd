@@ -905,6 +905,8 @@ usbd_getnewaddr(struct usbd_bus *bus)
 #ifdef __FreeTNU__
 /* xhci.rs: the configuration it is in, the interfaces taken there (or -1) */
 extern int freetnu_usb_state(uint32_t, int *);
+/* freetnu/usb.c: a chip by the number that its driver knows */
+extern void freetnu_usb_known_as(struct usb_attach_arg *);
 
 /*
  * Which configuration to use. OpenBSD puts the device into one after the other
@@ -989,6 +991,9 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 	uaa.vendor = UGETW(dd->idVendor);
 	uaa.product = UGETW(dd->idProduct);
 	uaa.release = UGETW(dd->bcdDevice);
+#ifdef __FreeTNU__
+	freetnu_usb_known_as(&uaa);
+#endif
 	uaa.cookie = ++cookie;
 
 	/* First try with device specific drivers. */

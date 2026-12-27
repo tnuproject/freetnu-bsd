@@ -344,3 +344,12 @@ copyoutstr(const void *kaddr, void *uaddr, size_t len, size_t *done)
 		*done = n + 1;
 	return (copyout(kaddr, uaddr, n + 1));
 }
+
+/* ---- hw.sensors: a driver's temperatures are not told to anybody ---- */
+
+#include <sys/sensors.h>
+
+void sensordev_install(struct ksensordev *d) { }
+void sensordev_deinstall(struct ksensordev *d) { }
+void sensor_attach(struct ksensordev *d, struct ksensor *s) { }
+void sensor_detach(struct ksensordev *d, struct ksensor *s) { }

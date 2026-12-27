@@ -72,6 +72,10 @@ const struct axen_type axen_devs[] = {
 #if 0 /* not tested */
 	{ { USB_VENDOR_ASIX, USB_PRODUCT_ASIX_AX88178A}, AX178A },
 #endif
+#ifdef __FreeTNU__
+	/* AX88178A: Linux and FreeBSD drive it as the AX88179 */
+	{ { USB_VENDOR_ASIX, 0x178a }, AX178A },
+#endif
 	{ { USB_VENDOR_ASIX, USB_PRODUCT_ASIX_AX88179}, AX179 },
 	{ { USB_VENDOR_DLINK, USB_PRODUCT_DLINK_DUB1312}, AX179 },
 	{ { USB_VENDOR_LENOVO, USB_PRODUCT_LENOVO_AX88179}, AX179 },

@@ -40,8 +40,10 @@ extern const struct cfattach cue_ca;
 extern const struct cfattach dc_pci_ca;
 extern const struct cfattach dcphy_ca;
 extern const struct cfattach de_ca;
+extern const struct cfattach dwqe_pci_ca;
 extern const struct cfattach eephy_ca;
 extern const struct cfattach em_ca;
+extern const struct cfattach ep_pci_ca;
 extern const struct cfattach epic_pci_ca;
 extern const struct cfattach et_ca;
 extern const struct cfattach etphy_ca;
@@ -49,6 +51,7 @@ extern const struct cfattach exphy_ca;
 extern const struct cfattach fxp_pci_ca;
 extern const struct cfattach gem_pci_ca;
 extern const struct cfattach gentbi_ca;
+extern const struct cfattach hme_pci_ca;
 extern const struct cfattach iavf_ca;
 extern const struct cfattach ice_ca;
 extern const struct cfattach icsphy_ca;
@@ -69,6 +72,7 @@ extern const struct cfattach ixv_ca;
 extern const struct cfattach jme_ca;
 extern const struct cfattach jmphy_ca;
 extern const struct cfattach kue_ca;
+extern const struct cfattach lge_ca;
 extern const struct cfattach lii_ca;
 extern const struct cfattach luphy_ca;
 extern const struct cfattach lxtphy_ca;
@@ -83,16 +87,21 @@ extern const struct cfattach mpi_pci_ca;
 extern const struct cfattach mpii_ca;
 extern const struct cfattach msk_ca;
 extern const struct cfattach mskc_ca;
+extern const struct cfattach mtd_pci_ca;
 extern const struct cfattach mtdphy_ca;
 extern const struct cfattach mtw_ca;
 extern const struct cfattach mue_ca;
 extern const struct cfattach mwx_ca;
 extern const struct cfattach myx_ca;
+extern const struct cfattach ne_pci_ca;
+extern const struct cfattach nep_ca;
 extern const struct cfattach nfe_ca;
 extern const struct cfattach ngbe_ca;
+extern const struct cfattach nge_ca;
 extern const struct cfattach nsgphy_ca;
 extern const struct cfattach nsphy_ca;
 extern const struct cfattach nsphyter_ca;
+extern const struct cfattach nxe_ca;
 extern const struct cfattach oce_ca;
 extern const struct cfattach otus_ca;
 extern const struct cfattach pci_ca;
@@ -120,16 +129,19 @@ extern const struct cfattach sd_ca;
 extern const struct cfattach sdhc_pci_ca;
 extern const struct cfattach sdmmc_ca;
 extern const struct cfattach se_ca;
+extern const struct cfattach sf_pci_ca;
 extern const struct cfattach siop_pci_ca;
 extern const struct cfattach sis_ca;
 extern const struct cfattach sk_ca;
 extern const struct cfattach skc_ca;
 extern const struct cfattach smsc_ca;
 extern const struct cfattach sqphy_ca;
+extern const struct cfattach ste_ca;
 extern const struct cfattach stge_ca;
 extern const struct cfattach tht_ca;
 extern const struct cfattach thtc_ca;
 extern const struct cfattach ti_pci_ca;
+extern const struct cfattach tl_ca;
 extern const struct cfattach tqphy_ca;
 extern const struct cfattach twe_pci_ca;
 extern const struct cfattach txp_ca;
@@ -138,6 +150,7 @@ extern const struct cfattach uark_ca;
 extern const struct cfattach uath_ca;
 extern const struct cfattach ubsa_ca;
 extern const struct cfattach uchcom_ca;
+extern const struct cfattach uche_ca;
 extern const struct cfattach ucom_ca;
 extern const struct cfattach ucrcom_ca;
 extern const struct cfattach udav_ca;
@@ -173,6 +186,8 @@ extern const struct cfattach vic_ca;
 extern const struct cfattach vmwpvs_ca;
 extern const struct cfattach vmx_ca;
 extern const struct cfattach vr_ca;
+extern const struct cfattach vte_ca;
+extern const struct cfattach wb_ca;
 extern const struct cfattach wi_pci_ca;
 extern const struct cfattach wi_usb_ca;
 extern const struct cfattach wpi_ca;
@@ -217,8 +232,10 @@ extern struct cfdriver cue_cd;
 extern struct cfdriver dc_cd;
 extern struct cfdriver dcphy_cd;
 extern struct cfdriver de_cd;
+extern struct cfdriver dwqe_cd;
 extern struct cfdriver eephy_cd;
 extern struct cfdriver em_cd;
+extern struct cfdriver ep_cd;
 extern struct cfdriver epic_cd;
 extern struct cfdriver et_cd;
 extern struct cfdriver etphy_cd;
@@ -226,6 +243,7 @@ extern struct cfdriver exphy_cd;
 extern struct cfdriver fxp_cd;
 extern struct cfdriver gem_cd;
 extern struct cfdriver gentbi_cd;
+extern struct cfdriver hme_cd;
 extern struct cfdriver iavf_cd;
 extern struct cfdriver ice_cd;
 extern struct cfdriver icsphy_cd;
@@ -246,6 +264,7 @@ extern struct cfdriver ixv_cd;
 extern struct cfdriver jme_cd;
 extern struct cfdriver jmphy_cd;
 extern struct cfdriver kue_cd;
+extern struct cfdriver lge_cd;
 extern struct cfdriver lii_cd;
 extern struct cfdriver luphy_cd;
 extern struct cfdriver lxtphy_cd;
@@ -260,16 +279,21 @@ extern struct cfdriver mpi_cd;
 extern struct cfdriver mpii_cd;
 extern struct cfdriver msk_cd;
 extern struct cfdriver mskc_cd;
+extern struct cfdriver mtd_cd;
 extern struct cfdriver mtdphy_cd;
 extern struct cfdriver mtw_cd;
 extern struct cfdriver mue_cd;
 extern struct cfdriver mwx_cd;
 extern struct cfdriver myx_cd;
+extern struct cfdriver ne_cd;
+extern struct cfdriver nep_cd;
 extern struct cfdriver nfe_cd;
 extern struct cfdriver ngbe_cd;
+extern struct cfdriver nge_cd;
 extern struct cfdriver nsgphy_cd;
 extern struct cfdriver nsphy_cd;
 extern struct cfdriver nsphyter_cd;
+extern struct cfdriver nxe_cd;
 extern struct cfdriver oce_cd;
 extern struct cfdriver otus_cd;
 extern struct cfdriver pci_cd;
@@ -297,16 +321,19 @@ extern struct cfdriver sd_cd;
 extern struct cfdriver sdhc_cd;
 extern struct cfdriver sdmmc_cd;
 extern struct cfdriver se_cd;
+extern struct cfdriver sf_cd;
 extern struct cfdriver siop_cd;
 extern struct cfdriver sis_cd;
 extern struct cfdriver sk_cd;
 extern struct cfdriver skc_cd;
 extern struct cfdriver smsc_cd;
 extern struct cfdriver sqphy_cd;
+extern struct cfdriver ste_cd;
 extern struct cfdriver stge_cd;
 extern struct cfdriver tht_cd;
 extern struct cfdriver thtc_cd;
 extern struct cfdriver ti_cd;
+extern struct cfdriver tl_cd;
 extern struct cfdriver tqphy_cd;
 extern struct cfdriver twe_cd;
 extern struct cfdriver txp_cd;
@@ -315,6 +342,7 @@ extern struct cfdriver uark_cd;
 extern struct cfdriver uath_cd;
 extern struct cfdriver ubsa_cd;
 extern struct cfdriver uchcom_cd;
+extern struct cfdriver uche_cd;
 extern struct cfdriver ucom_cd;
 extern struct cfdriver ucrcom_cd;
 extern struct cfdriver udav_cd;
@@ -350,6 +378,8 @@ extern struct cfdriver vic_cd;
 extern struct cfdriver vmwpvs_cd;
 extern struct cfdriver vmx_cd;
 extern struct cfdriver vr_cd;
+extern struct cfdriver vte_cd;
+extern struct cfdriver wb_cd;
 extern struct cfdriver wi_cd;
 extern struct cfdriver wpi_cd;
 extern struct cfdriver wsmouse_cd;
@@ -358,12 +388,12 @@ extern struct cfdriver xl_cd;
 extern struct cfdriver xmphy_cd;
 extern struct cfdriver zyd_cd;
 
-static long loc[] = { -1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
-static short pv[] = { 0, -1, 0, -1, 0, -1, 3, -1, 4, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 67, -1, 68, -1, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 69, 70, -1, 71, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 16, -1, 17, -1, 36, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 95, 96, 97, 98, 106, 107, 108, 109, 110, 127, 128, -1, 2, -1, 160, -1, 2, -1, 162, -1, 2, -1, 164, -1, 2, -1, 166, -1, 2, -1, 168, -1, 2, -1, 170, -1, 2, -1, 172, -1, 2, -1, 174, -1, 2, -1, 176, -1, 2, -1, 178, -1, 2, -1, 180, -1, 2, -1, 182, -1, 2, -1, 184, -1, 2, -1, 186, -1, 2, -1, 188, -1, 2, -1, 190, -1, 2, -1, 192, -1, 2, -1, 194, -1, 2, -1, 196, -1 };
+static long loc[] = { -1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
+static short pv[] = { 0, -1, 0, -1, 0, -1, 3, -1, 4, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 81, -1, 82, -1, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 83, 84, -1, 85, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 1, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 2, -1, 16, -1, 17, -1, 36, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 28, 29, 30, 32, 33, 34, 37, 38, 39, 42, 43, 44, 45, 46, 47, 50, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 109, 110, 111, 112, 121, 122, 123, 124, 125, 142, 143, -1, 2, -1, 175, -1, 2, -1, 177, -1, 2, -1, 179, -1, 2, -1, 181, -1, 2, -1, 183, -1, 2, -1, 185, -1, 2, -1, 187, -1, 2, -1, 189, -1, 2, -1, 191, -1, 2, -1, 193, -1, 2, -1, 195, -1, 2, -1, 197, -1, 2, -1, 199, -1, 2, -1, 201, -1, 2, -1, 203, -1, 2, -1, 205, -1, 2, -1, 207, -1, 2, -1, 209, -1, 2, -1, 211, -1 };
 
 struct cfdata cfdata[] = {
     /* attachment, driver, unit, state, loc, flags, parents, locnames, starunit1 */
-    { &mainbus_ca, &mainbus_cd, 0, FSTATE_NOTFOUND, loc, 0, pv + 1487, 0, 0 }, /* 0: mainbus0 at root */
+    { &mainbus_ca, &mainbus_cd, 0, FSTATE_NOTFOUND, loc, 0, pv + 1907, 0, 0 }, /* 0: mainbus0 at root */
     { &pci_ca, &pci_cd, 0, FSTATE_STAR, loc + 0, 0, pv + 0, 0, 0 }, /* 1: pci* at mainbus0 */
     { &uhub_freetnu_ca, &uhub_cd, 0, FSTATE_NOTFOUND, loc + 1, 0, pv + 2, 0, 0 }, /* 2: uhub0 at mainbus0 */
     { &pckbc_freetnu_ca, &pckbc_cd, 0, FSTATE_NOTFOUND, loc + 2, 0, pv + 4, 0, 0 }, /* 3: pckbc0 at mainbus0 */
@@ -417,154 +447,169 @@ struct cfdata cfdata[] = {
     { &igc_ca, &igc_cd, 0, FSTATE_STAR, loc + 95, 0, pv + 100, 0, 0 }, /* 51: igc* at pci? */
     { &ngbe_ca, &ngbe_cd, 0, FSTATE_STAR, loc + 97, 0, pv + 102, 0, 0 }, /* 52: ngbe* at pci? */
     { &de_ca, &de_cd, 0, FSTATE_STAR, loc + 99, 0, pv + 104, 0, 0 }, /* 53: de* at pci? */
-    { &mfii_ca, &mfii_cd, 0, FSTATE_STAR, loc + 101, 0, pv + 106, 0, 0 }, /* 54: mfii* at pci? */
-    { &mfi_pci_ca, &mfi_cd, 0, FSTATE_STAR, loc + 103, 0, pv + 108, 0, 0 }, /* 55: mfi* at pci? */
-    { &mpii_ca, &mpii_cd, 0, FSTATE_STAR, loc + 105, 0, pv + 110, 0, 0 }, /* 56: mpii* at pci? */
-    { &mpi_pci_ca, &mpi_cd, 0, FSTATE_STAR, loc + 107, 0, pv + 112, 0, 0 }, /* 57: mpi* at pci? */
-    { &arc_ca, &arc_cd, 0, FSTATE_STAR, loc + 109, 0, pv + 114, 0, 0 }, /* 58: arc* at pci? */
-    { &ciss_pci_ca, &ciss_cd, 0, FSTATE_STAR, loc + 111, 0, pv + 116, 0, 0 }, /* 59: ciss* at pci? */
-    { &ami_pci_ca, &ami_cd, 0, FSTATE_STAR, loc + 113, 0, pv + 118, 0, 0 }, /* 60: ami* at pci? */
-    { &twe_pci_ca, &twe_cd, 0, FSTATE_STAR, loc + 115, 0, pv + 120, 0, 0 }, /* 61: twe* at pci? */
-    { &vmwpvs_ca, &vmwpvs_cd, 0, FSTATE_STAR, loc + 117, 0, pv + 122, 0, 0 }, /* 62: vmwpvs* at pci? */
-    { &ufshci_pci_ca, &ufshci_cd, 0, FSTATE_STAR, loc + 119, 0, pv + 124, 0, 0 }, /* 63: ufshci* at pci? */
-    { &siop_pci_ca, &siop_cd, 0, FSTATE_STAR, loc + 121, 0, pv + 126, 0, 0 }, /* 64: siop* at pci? */
-    { &ahc_pci_ca, &ahc_cd, 0, FSTATE_STAR, loc + 123, 0, pv + 128, 0, 0 }, /* 65: ahc* at pci? */
-    { &ahd_pci_ca, &ahd_cd, 0, FSTATE_STAR, loc + 125, 0, pv + 130, 0, 0 }, /* 66: ahd* at pci? */
-    { &rtsx_pci_ca, &rtsx_cd, 0, FSTATE_STAR, loc + 127, 0, pv + 132, 0, 0 }, /* 67: rtsx* at pci? */
-    { &sdhc_pci_ca, &sdhc_cd, 0, FSTATE_STAR, loc + 129, 0, pv + 134, 0, 0 }, /* 68: sdhc* at pci? */
-    { &sdmmc_ca, &sdmmc_cd, 0, FSTATE_STAR, loc + 131, 0, pv + 136, 0, 0 }, /* 69: sdmmc* at rtsx? */
-    { &sdmmc_ca, &sdmmc_cd, 0, FSTATE_STAR, loc + 132, 0, pv + 138, 0, 0 }, /* 70: sdmmc* at sdhc? */
-    { &scsibus_ca, &scsibus_cd, 0, FSTATE_STAR, loc + 133, 0, pv + 140, 0, 0 }, /* 71: scsibus* at scsi? */
-    { &sd_ca, &sd_cd, 0, FSTATE_STAR, loc + 134, 0, pv + 156, 0, 0 }, /* 72: sd* at scsibus? */
-    { &ipw_ca, &ipw_cd, 0, FSTATE_STAR, loc + 136, 0, pv + 158, 0, 0 }, /* 73: ipw* at pci? */
-    { &iwi_ca, &iwi_cd, 0, FSTATE_STAR, loc + 138, 0, pv + 160, 0, 0 }, /* 74: iwi* at pci? */
-    { &wpi_ca, &wpi_cd, 0, FSTATE_STAR, loc + 140, 0, pv + 162, 0, 0 }, /* 75: wpi* at pci? */
-    { &iwn_ca, &iwn_cd, 0, FSTATE_STAR, loc + 142, 0, pv + 164, 0, 0 }, /* 76: iwn* at pci? */
-    { &iwm_ca, &iwm_cd, 0, FSTATE_STAR, loc + 144, 0, pv + 166, 0, 0 }, /* 77: iwm* at pci? */
-    { &iwx_ca, &iwx_cd, 0, FSTATE_STAR, loc + 146, 0, pv + 168, 0, 0 }, /* 78: iwx* at pci? */
-    { &rtw_pci_ca, &rtw_cd, 0, FSTATE_STAR, loc + 148, 0, pv + 170, 0, 0 }, /* 79: rtw* at pci? */
-    { &rtwn_pci_ca, &rtwn_cd, 0, FSTATE_STAR, loc + 150, 0, pv + 172, 0, 0 }, /* 80: rtwn* at pci? */
-    { &ath_pci_ca, &ath_cd, 0, FSTATE_STAR, loc + 152, 0, pv + 174, 0, 0 }, /* 81: ath* at pci? */
-    { &athn_pci_ca, &athn_cd, 0, FSTATE_STAR, loc + 154, 0, pv + 176, 0, 0 }, /* 82: athn* at pci? */
-    { &qwx_pci_ca, &qwx_cd, 0, FSTATE_STAR, loc + 156, 0, pv + 178, 0, 0 }, /* 83: qwx* at pci? */
-    { &qwz_pci_ca, &qwz_cd, 0, FSTATE_STAR, loc + 158, 0, pv + 180, 0, 0 }, /* 84: qwz* at pci? */
-    { &ral_pci_ca, &ral_cd, 0, FSTATE_STAR, loc + 160, 0, pv + 182, 0, 0 }, /* 85: ral* at pci? */
-    { &bwi_pci_ca, &bwi_cd, 0, FSTATE_STAR, loc + 162, 0, pv + 184, 0, 0 }, /* 86: bwi* at pci? */
-    { &bwfm_pci_ca, &bwfm_cd, 0, FSTATE_STAR, loc + 164, 0, pv + 186, 0, 0 }, /* 87: bwfm* at pci? */
-    { &mwx_ca, &mwx_cd, 0, FSTATE_STAR, loc + 166, 0, pv + 188, 0, 0 }, /* 88: mwx* at pci? */
-    { &malo_pci_ca, &malo_cd, 0, FSTATE_STAR, loc + 168, 0, pv + 190, 0, 0 }, /* 89: malo* at pci? */
-    { &acx_pci_ca, &acx_cd, 0, FSTATE_STAR, loc + 170, 0, pv + 192, 0, 0 }, /* 90: acx* at pci? */
-    { &pgt_pci_ca, &pgt_cd, 0, FSTATE_STAR, loc + 172, 0, pv + 194, 0, 0 }, /* 91: pgt* at pci? */
-    { &atw_pci_ca, &atw_cd, 0, FSTATE_STAR, loc + 174, 0, pv + 196, 0, 0 }, /* 92: atw* at pci? */
-    { &wi_pci_ca, &wi_cd, 0, FSTATE_STAR, loc + 176, 0, pv + 198, 0, 0 }, /* 93: wi* at pci? */
-    { &an_pci_ca, &an_cd, 0, FSTATE_STAR, loc + 178, 0, pv + 200, 0, 0 }, /* 94: an* at pci? */
-    { &aue_ca, &aue_cd, 0, FSTATE_STAR, loc + 180, 0, pv + 202, 0, 0 }, /* 95: aue* at uhub? */
-    { &axe_ca, &axe_cd, 0, FSTATE_STAR, loc + 186, 0, pv + 204, 0, 0 }, /* 96: axe* at uhub? */
-    { &axen_ca, &axen_cd, 0, FSTATE_STAR, loc + 192, 0, pv + 206, 0, 0 }, /* 97: axen* at uhub? */
-    { &smsc_ca, &smsc_cd, 0, FSTATE_STAR, loc + 198, 0, pv + 208, 0, 0 }, /* 98: smsc* at uhub? */
-    { &cue_ca, &cue_cd, 0, FSTATE_STAR, loc + 204, 0, pv + 210, 0, 0 }, /* 99: cue* at uhub? */
-    { &kue_ca, &kue_cd, 0, FSTATE_STAR, loc + 210, 0, pv + 212, 0, 0 }, /* 100: kue* at uhub? */
-    { &cdce_ca, &cdce_cd, 0, FSTATE_STAR, loc + 216, 0, pv + 214, 0, 0 }, /* 101: cdce* at uhub? */
-    { &urndis_ca, &urndis_cd, 0, FSTATE_STAR, loc + 222, 0, pv + 216, 0, 0 }, /* 102: urndis* at uhub? */
-    { &uncm_ca, &uncm_cd, 0, FSTATE_STAR, loc + 228, 0, pv + 218, 0, 0 }, /* 103: uncm* at uhub? */
-    { &ipheth_ca, &ipheth_cd, 0, FSTATE_STAR, loc + 234, 0, pv + 220, 0, 0 }, /* 104: ipheth* at uhub? */
-    { &ugl_ca, &ugl_cd, 0, FSTATE_STAR, loc + 240, 0, pv + 222, 0, 0 }, /* 105: ugl* at uhub? */
-    { &udav_ca, &udav_cd, 0, FSTATE_STAR, loc + 246, 0, pv + 224, 0, 0 }, /* 106: udav* at uhub? */
-    { &mos_ca, &mos_cd, 0, FSTATE_STAR, loc + 252, 0, pv + 226, 0, 0 }, /* 107: mos* at uhub? */
-    { &mue_ca, &mue_cd, 0, FSTATE_STAR, loc + 258, 0, pv + 228, 0, 0 }, /* 108: mue* at uhub? */
-    { &url_ca, &url_cd, 0, FSTATE_STAR, loc + 264, 0, pv + 230, 0, 0 }, /* 109: url* at uhub? */
-    { &ure_ca, &ure_cd, 0, FSTATE_STAR, loc + 270, 0, pv + 232, 0, 0 }, /* 110: ure* at uhub? */
-    { &uaq_ca, &uaq_cd, 0, FSTATE_STAR, loc + 276, 0, pv + 234, 0, 0 }, /* 111: uaq* at uhub? */
-    { &wi_usb_ca, &wi_cd, 0, FSTATE_STAR, loc + 282, 0, pv + 236, 0, 0 }, /* 112: wi* at uhub? */
-    { &atu_ca, &atu_cd, 0, FSTATE_STAR, loc + 288, 0, pv + 238, 0, 0 }, /* 113: atu* at uhub? */
-    { &uath_ca, &uath_cd, 0, FSTATE_STAR, loc + 294, 0, pv + 240, 0, 0 }, /* 114: uath* at uhub? */
-    { &ural_ca, &ural_cd, 0, FSTATE_STAR, loc + 300, 0, pv + 242, 0, 0 }, /* 115: ural* at uhub? */
-    { &rum_ca, &rum_cd, 0, FSTATE_STAR, loc + 306, 0, pv + 244, 0, 0 }, /* 116: rum* at uhub? */
-    { &run_ca, &run_cd, 0, FSTATE_STAR, loc + 312, 0, pv + 246, 0, 0 }, /* 117: run* at uhub? */
-    { &mtw_ca, &mtw_cd, 0, FSTATE_STAR, loc + 318, 0, pv + 248, 0, 0 }, /* 118: mtw* at uhub? */
-    { &otus_ca, &otus_cd, 0, FSTATE_STAR, loc + 324, 0, pv + 250, 0, 0 }, /* 119: otus* at uhub? */
-    { &athn_usb_ca, &athn_cd, 0, FSTATE_STAR, loc + 330, 0, pv + 252, 0, 0 }, /* 120: athn* at uhub? */
-    { &zyd_ca, &zyd_cd, 0, FSTATE_STAR, loc + 336, 0, pv + 254, 0, 0 }, /* 121: zyd* at uhub? */
-    { &upgt_ca, &upgt_cd, 0, FSTATE_STAR, loc + 342, 0, pv + 256, 0, 0 }, /* 122: upgt* at uhub? */
-    { &urtw_ca, &urtw_cd, 0, FSTATE_STAR, loc + 348, 0, pv + 258, 0, 0 }, /* 123: urtw* at uhub? */
-    { &rsu_ca, &rsu_cd, 0, FSTATE_STAR, loc + 354, 0, pv + 260, 0, 0 }, /* 124: rsu* at uhub? */
-    { &urtwn_ca, &urtwn_cd, 0, FSTATE_STAR, loc + 360, 0, pv + 262, 0, 0 }, /* 125: urtwn* at uhub? */
-    { &bwfm_usb_ca, &bwfm_cd, 0, FSTATE_STAR, loc + 366, 0, pv + 264, 0, 0 }, /* 126: bwfm* at uhub? */
-    { &sk_ca, &sk_cd, 0, FSTATE_STAR, loc + 372, 0, pv + 266, 0, 0 }, /* 127: sk* at skc? */
-    { &msk_ca, &msk_cd, 0, FSTATE_STAR, loc + 373, 0, pv + 268, 0, 0 }, /* 128: msk* at mskc? */
-    { &tht_ca, &tht_cd, 0, FSTATE_STAR, loc + 374, 0, pv + 270, 0, 0 }, /* 129: tht* at thtc? */
-    { &exphy_ca, &exphy_cd, 0, FSTATE_STAR, loc + 375, 0, pv + 272, 0, 0 }, /* 130: exphy* at mii? */
-    { &inphy_ca, &inphy_cd, 0, FSTATE_STAR, loc + 376, 0, pv + 310, 0, 0 }, /* 131: inphy* at mii? */
-    { &iophy_ca, &iophy_cd, 0, FSTATE_STAR, loc + 377, 0, pv + 348, 0, 0 }, /* 132: iophy* at mii? */
-    { &icsphy_ca, &icsphy_cd, 0, FSTATE_STAR, loc + 378, 0, pv + 386, 0, 0 }, /* 133: icsphy* at mii? */
-    { &lxtphy_ca, &lxtphy_cd, 0, FSTATE_STAR, loc + 379, 0, pv + 424, 0, 0 }, /* 134: lxtphy* at mii? */
-    { &nsphy_ca, &nsphy_cd, 0, FSTATE_STAR, loc + 380, 0, pv + 462, 0, 0 }, /* 135: nsphy* at mii? */
-    { &nsphyter_ca, &nsphyter_cd, 0, FSTATE_STAR, loc + 381, 0, pv + 500, 0, 0 }, /* 136: nsphyter* at mii? */
-    { &qsphy_ca, &qsphy_cd, 0, FSTATE_STAR, loc + 382, 0, pv + 538, 0, 0 }, /* 137: qsphy* at mii? */
-    { &luphy_ca, &luphy_cd, 0, FSTATE_STAR, loc + 383, 0, pv + 576, 0, 0 }, /* 138: luphy* at mii? */
-    { &sqphy_ca, &sqphy_cd, 0, FSTATE_STAR, loc + 384, 0, pv + 614, 0, 0 }, /* 139: sqphy* at mii? */
-    { &rlphy_ca, &rlphy_cd, 0, FSTATE_STAR, loc + 385, 0, pv + 652, 0, 0 }, /* 140: rlphy* at mii? */
-    { &mtdphy_ca, &mtdphy_cd, 0, FSTATE_STAR, loc + 386, 0, pv + 690, 0, 0 }, /* 141: mtdphy* at mii? */
-    { &dcphy_ca, &dcphy_cd, 0, FSTATE_STAR, loc + 387, 0, pv + 728, 0, 0 }, /* 142: dcphy* at mii? */
-    { &acphy_ca, &acphy_cd, 0, FSTATE_STAR, loc + 388, 0, pv + 766, 0, 0 }, /* 143: acphy* at mii? */
-    { &amphy_ca, &amphy_cd, 0, FSTATE_STAR, loc + 389, 0, pv + 804, 0, 0 }, /* 144: amphy* at mii? */
-    { &tqphy_ca, &tqphy_cd, 0, FSTATE_STAR, loc + 390, 0, pv + 842, 0, 0 }, /* 145: tqphy* at mii? */
-    { &bmtphy_ca, &bmtphy_cd, 0, FSTATE_STAR, loc + 391, 0, pv + 880, 0, 0 }, /* 146: bmtphy* at mii? */
-    { &brgphy_ca, &brgphy_cd, 0, FSTATE_STAR, loc + 392, 0, pv + 918, 0, 0 }, /* 147: brgphy* at mii? */
-    { &eephy_ca, &eephy_cd, 0, FSTATE_STAR, loc + 393, 0, pv + 956, 0, 0 }, /* 148: eephy* at mii? */
-    { &xmphy_ca, &xmphy_cd, 0, FSTATE_STAR, loc + 394, 0, pv + 994, 0, 0 }, /* 149: xmphy* at mii? */
-    { &nsgphy_ca, &nsgphy_cd, 0, FSTATE_STAR, loc + 395, 0, pv + 1032, 0, 0 }, /* 150: nsgphy* at mii? */
-    { &rgephy_ca, &rgephy_cd, 0, FSTATE_STAR, loc + 396, 0, pv + 1070, 0, 0 }, /* 151: rgephy* at mii? */
-    { &urlphy_ca, &urlphy_cd, 0, FSTATE_STAR, loc + 397, 0, pv + 1108, 0, 0 }, /* 152: urlphy* at mii? */
-    { &ciphy_ca, &ciphy_cd, 0, FSTATE_STAR, loc + 398, 0, pv + 1146, 0, 0 }, /* 153: ciphy* at mii? */
-    { &gentbi_ca, &gentbi_cd, 0, FSTATE_STAR, loc + 399, 0, pv + 1184, 0, 0 }, /* 154: gentbi* at mii? */
-    { &etphy_ca, &etphy_cd, 0, FSTATE_STAR, loc + 400, 0, pv + 1222, 0, 0 }, /* 155: etphy* at mii? */
-    { &jmphy_ca, &jmphy_cd, 0, FSTATE_STAR, loc + 401, 0, pv + 1260, 0, 0 }, /* 156: jmphy* at mii? */
-    { &atphy_ca, &atphy_cd, 0, FSTATE_STAR, loc + 402, 0, pv + 1298, 0, 0 }, /* 157: atphy* at mii? */
-    { &ipgphy_ca, &ipgphy_cd, 0, FSTATE_STAR, loc + 403, 0, pv + 1336, 0, 0 }, /* 158: ipgphy* at mii? */
-    { &ukphy_ca, &ukphy_cd, 0, FSTATE_STAR, loc + 404, 0, pv + 1374, 0, 0 }, /* 159: ukphy* at mii? */
-    { &umodem_ca, &umodem_cd, 0, FSTATE_STAR, loc + 405, 0, pv + 1412, 0, 0 }, /* 160: umodem* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 411, 0, pv + 1414, 0, 0 }, /* 161: ucom* at umodem? */
-    { &uvisor_ca, &uvisor_cd, 0, FSTATE_STAR, loc + 412, 0, pv + 1416, 0, 0 }, /* 162: uvisor* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 418, 0, pv + 1418, 0, 0 }, /* 163: ucom* at uvisor? */
-    { &uvscom_ca, &uvscom_cd, 0, FSTATE_STAR, loc + 419, 0, pv + 1420, 0, 0 }, /* 164: uvscom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 425, 0, pv + 1422, 0, 0 }, /* 165: ucom* at uvscom? */
-    { &ubsa_ca, &ubsa_cd, 0, FSTATE_STAR, loc + 426, 0, pv + 1424, 0, 0 }, /* 166: ubsa* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 432, 0, pv + 1426, 0, 0 }, /* 167: ucom* at ubsa? */
-    { &ukspan_ca, &ukspan_cd, 0, FSTATE_STAR, loc + 433, 0, pv + 1428, 0, 0 }, /* 168: ukspan* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 439, 0, pv + 1430, 0, 0 }, /* 169: ucom* at ukspan? */
-    { &uftdi_ca, &uftdi_cd, 0, FSTATE_STAR, loc + 440, 0, pv + 1432, 0, 0 }, /* 170: uftdi* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 446, 0, pv + 1434, 0, 0 }, /* 171: ucom* at uftdi? */
-    { &uplcom_ca, &uplcom_cd, 0, FSTATE_STAR, loc + 447, 0, pv + 1436, 0, 0 }, /* 172: uplcom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 453, 0, pv + 1438, 0, 0 }, /* 173: ucom* at uplcom? */
-    { &umct_ca, &umct_cd, 0, FSTATE_STAR, loc + 454, 0, pv + 1440, 0, 0 }, /* 174: umct* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 460, 0, pv + 1442, 0, 0 }, /* 175: ucom* at umct? */
-    { &uslcom_ca, &uslcom_cd, 0, FSTATE_STAR, loc + 461, 0, pv + 1444, 0, 0 }, /* 176: uslcom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 467, 0, pv + 1446, 0, 0 }, /* 177: ucom* at uslcom? */
-    { &uscom_ca, &uscom_cd, 0, FSTATE_STAR, loc + 468, 0, pv + 1448, 0, 0 }, /* 178: uscom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 474, 0, pv + 1450, 0, 0 }, /* 179: ucom* at uscom? */
-    { &ucrcom_ca, &ucrcom_cd, 0, FSTATE_STAR, loc + 475, 0, pv + 1452, 0, 0 }, /* 180: ucrcom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 481, 0, pv + 1454, 0, 0 }, /* 181: ucom* at ucrcom? */
-    { &uark_ca, &uark_cd, 0, FSTATE_STAR, loc + 482, 0, pv + 1456, 0, 0 }, /* 182: uark* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 488, 0, pv + 1458, 0, 0 }, /* 183: ucom* at uark? */
-    { &moscom_ca, &moscom_cd, 0, FSTATE_STAR, loc + 489, 0, pv + 1460, 0, 0 }, /* 184: moscom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 495, 0, pv + 1462, 0, 0 }, /* 185: ucom* at moscom? */
-    { &umcs_ca, &umcs_cd, 0, FSTATE_STAR, loc + 496, 0, pv + 1464, 0, 0 }, /* 186: umcs* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 502, 0, pv + 1466, 0, 0 }, /* 187: ucom* at umcs? */
-    { &uipaq_ca, &uipaq_cd, 0, FSTATE_STAR, loc + 503, 0, pv + 1468, 0, 0 }, /* 188: uipaq* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 509, 0, pv + 1470, 0, 0 }, /* 189: ucom* at uipaq? */
-    { &umsm_ca, &umsm_cd, 0, FSTATE_STAR, loc + 510, 0, pv + 1472, 0, 0 }, /* 190: umsm* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 516, 0, pv + 1474, 0, 0 }, /* 191: ucom* at umsm? */
-    { &uchcom_ca, &uchcom_cd, 0, FSTATE_STAR, loc + 517, 0, pv + 1476, 0, 0 }, /* 192: uchcom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 523, 0, pv + 1478, 0, 0 }, /* 193: ucom* at uchcom? */
-    { &uticom_ca, &uticom_cd, 0, FSTATE_STAR, loc + 524, 0, pv + 1480, 0, 0 }, /* 194: uticom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 530, 0, pv + 1482, 0, 0 }, /* 195: ucom* at uticom? */
-    { &uxrcom_ca, &uxrcom_cd, 0, FSTATE_STAR, loc + 531, 0, pv + 1484, 0, 0 }, /* 196: uxrcom* at uhub? */
-    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 537, 0, pv + 1486, 0, 0 }, /* 197: ucom* at uxrcom? */
+    { &nge_ca, &nge_cd, 0, FSTATE_STAR, loc + 101, 0, pv + 106, 0, 0 }, /* 54: nge* at pci? */
+    { &lge_ca, &lge_cd, 0, FSTATE_STAR, loc + 103, 0, pv + 108, 0, 0 }, /* 55: lge* at pci? */
+    { &sf_pci_ca, &sf_cd, 0, FSTATE_STAR, loc + 105, 0, pv + 110, 0, 0 }, /* 56: sf* at pci? */
+    { &ste_ca, &ste_cd, 0, FSTATE_STAR, loc + 107, 0, pv + 112, 0, 0 }, /* 57: ste* at pci? */
+    { &wb_ca, &wb_cd, 0, FSTATE_STAR, loc + 109, 0, pv + 114, 0, 0 }, /* 58: wb* at pci? */
+    { &mtd_pci_ca, &mtd_cd, 0, FSTATE_STAR, loc + 111, 0, pv + 116, 0, 0 }, /* 59: mtd* at pci? */
+    { &tl_ca, &tl_cd, 0, FSTATE_STAR, loc + 113, 0, pv + 118, 0, 0 }, /* 60: tl* at pci? */
+    { &vte_ca, &vte_cd, 0, FSTATE_STAR, loc + 115, 0, pv + 120, 0, 0 }, /* 61: vte* at pci? */
+    { &hme_pci_ca, &hme_cd, 0, FSTATE_STAR, loc + 117, 0, pv + 122, 0, 0 }, /* 62: hme* at pci? */
+    { &nep_ca, &nep_cd, 0, FSTATE_STAR, loc + 119, 0, pv + 124, 0, 0 }, /* 63: nep* at pci? */
+    { &nxe_ca, &nxe_cd, 0, FSTATE_STAR, loc + 121, 0, pv + 126, 0, 0 }, /* 64: nxe* at pci? */
+    { &ne_pci_ca, &ne_cd, 0, FSTATE_STAR, loc + 123, 0, pv + 128, 0, 0 }, /* 65: ne* at pci? */
+    { &ep_pci_ca, &ep_cd, 0, FSTATE_STAR, loc + 125, 0, pv + 130, 0, 0 }, /* 66: ep* at pci? */
+    { &dwqe_pci_ca, &dwqe_cd, 0, FSTATE_STAR, loc + 127, 0, pv + 132, 0, 0 }, /* 67: dwqe* at pci? */
+    { &mfii_ca, &mfii_cd, 0, FSTATE_STAR, loc + 129, 0, pv + 134, 0, 0 }, /* 68: mfii* at pci? */
+    { &mfi_pci_ca, &mfi_cd, 0, FSTATE_STAR, loc + 131, 0, pv + 136, 0, 0 }, /* 69: mfi* at pci? */
+    { &mpii_ca, &mpii_cd, 0, FSTATE_STAR, loc + 133, 0, pv + 138, 0, 0 }, /* 70: mpii* at pci? */
+    { &mpi_pci_ca, &mpi_cd, 0, FSTATE_STAR, loc + 135, 0, pv + 140, 0, 0 }, /* 71: mpi* at pci? */
+    { &arc_ca, &arc_cd, 0, FSTATE_STAR, loc + 137, 0, pv + 142, 0, 0 }, /* 72: arc* at pci? */
+    { &ciss_pci_ca, &ciss_cd, 0, FSTATE_STAR, loc + 139, 0, pv + 144, 0, 0 }, /* 73: ciss* at pci? */
+    { &ami_pci_ca, &ami_cd, 0, FSTATE_STAR, loc + 141, 0, pv + 146, 0, 0 }, /* 74: ami* at pci? */
+    { &twe_pci_ca, &twe_cd, 0, FSTATE_STAR, loc + 143, 0, pv + 148, 0, 0 }, /* 75: twe* at pci? */
+    { &vmwpvs_ca, &vmwpvs_cd, 0, FSTATE_STAR, loc + 145, 0, pv + 150, 0, 0 }, /* 76: vmwpvs* at pci? */
+    { &ufshci_pci_ca, &ufshci_cd, 0, FSTATE_STAR, loc + 147, 0, pv + 152, 0, 0 }, /* 77: ufshci* at pci? */
+    { &siop_pci_ca, &siop_cd, 0, FSTATE_STAR, loc + 149, 0, pv + 154, 0, 0 }, /* 78: siop* at pci? */
+    { &ahc_pci_ca, &ahc_cd, 0, FSTATE_STAR, loc + 151, 0, pv + 156, 0, 0 }, /* 79: ahc* at pci? */
+    { &ahd_pci_ca, &ahd_cd, 0, FSTATE_STAR, loc + 153, 0, pv + 158, 0, 0 }, /* 80: ahd* at pci? */
+    { &rtsx_pci_ca, &rtsx_cd, 0, FSTATE_STAR, loc + 155, 0, pv + 160, 0, 0 }, /* 81: rtsx* at pci? */
+    { &sdhc_pci_ca, &sdhc_cd, 0, FSTATE_STAR, loc + 157, 0, pv + 162, 0, 0 }, /* 82: sdhc* at pci? */
+    { &sdmmc_ca, &sdmmc_cd, 0, FSTATE_STAR, loc + 159, 0, pv + 164, 0, 0 }, /* 83: sdmmc* at rtsx? */
+    { &sdmmc_ca, &sdmmc_cd, 0, FSTATE_STAR, loc + 160, 0, pv + 166, 0, 0 }, /* 84: sdmmc* at sdhc? */
+    { &scsibus_ca, &scsibus_cd, 0, FSTATE_STAR, loc + 161, 0, pv + 168, 0, 0 }, /* 85: scsibus* at scsi? */
+    { &sd_ca, &sd_cd, 0, FSTATE_STAR, loc + 162, 0, pv + 184, 0, 0 }, /* 86: sd* at scsibus? */
+    { &ipw_ca, &ipw_cd, 0, FSTATE_STAR, loc + 164, 0, pv + 186, 0, 0 }, /* 87: ipw* at pci? */
+    { &iwi_ca, &iwi_cd, 0, FSTATE_STAR, loc + 166, 0, pv + 188, 0, 0 }, /* 88: iwi* at pci? */
+    { &wpi_ca, &wpi_cd, 0, FSTATE_STAR, loc + 168, 0, pv + 190, 0, 0 }, /* 89: wpi* at pci? */
+    { &iwn_ca, &iwn_cd, 0, FSTATE_STAR, loc + 170, 0, pv + 192, 0, 0 }, /* 90: iwn* at pci? */
+    { &iwm_ca, &iwm_cd, 0, FSTATE_STAR, loc + 172, 0, pv + 194, 0, 0 }, /* 91: iwm* at pci? */
+    { &iwx_ca, &iwx_cd, 0, FSTATE_STAR, loc + 174, 0, pv + 196, 0, 0 }, /* 92: iwx* at pci? */
+    { &rtw_pci_ca, &rtw_cd, 0, FSTATE_STAR, loc + 176, 0, pv + 198, 0, 0 }, /* 93: rtw* at pci? */
+    { &rtwn_pci_ca, &rtwn_cd, 0, FSTATE_STAR, loc + 178, 0, pv + 200, 0, 0 }, /* 94: rtwn* at pci? */
+    { &ath_pci_ca, &ath_cd, 0, FSTATE_STAR, loc + 180, 0, pv + 202, 0, 0 }, /* 95: ath* at pci? */
+    { &athn_pci_ca, &athn_cd, 0, FSTATE_STAR, loc + 182, 0, pv + 204, 0, 0 }, /* 96: athn* at pci? */
+    { &qwx_pci_ca, &qwx_cd, 0, FSTATE_STAR, loc + 184, 0, pv + 206, 0, 0 }, /* 97: qwx* at pci? */
+    { &qwz_pci_ca, &qwz_cd, 0, FSTATE_STAR, loc + 186, 0, pv + 208, 0, 0 }, /* 98: qwz* at pci? */
+    { &ral_pci_ca, &ral_cd, 0, FSTATE_STAR, loc + 188, 0, pv + 210, 0, 0 }, /* 99: ral* at pci? */
+    { &bwi_pci_ca, &bwi_cd, 0, FSTATE_STAR, loc + 190, 0, pv + 212, 0, 0 }, /* 100: bwi* at pci? */
+    { &bwfm_pci_ca, &bwfm_cd, 0, FSTATE_STAR, loc + 192, 0, pv + 214, 0, 0 }, /* 101: bwfm* at pci? */
+    { &mwx_ca, &mwx_cd, 0, FSTATE_STAR, loc + 194, 0, pv + 216, 0, 0 }, /* 102: mwx* at pci? */
+    { &malo_pci_ca, &malo_cd, 0, FSTATE_STAR, loc + 196, 0, pv + 218, 0, 0 }, /* 103: malo* at pci? */
+    { &acx_pci_ca, &acx_cd, 0, FSTATE_STAR, loc + 198, 0, pv + 220, 0, 0 }, /* 104: acx* at pci? */
+    { &pgt_pci_ca, &pgt_cd, 0, FSTATE_STAR, loc + 200, 0, pv + 222, 0, 0 }, /* 105: pgt* at pci? */
+    { &atw_pci_ca, &atw_cd, 0, FSTATE_STAR, loc + 202, 0, pv + 224, 0, 0 }, /* 106: atw* at pci? */
+    { &wi_pci_ca, &wi_cd, 0, FSTATE_STAR, loc + 204, 0, pv + 226, 0, 0 }, /* 107: wi* at pci? */
+    { &an_pci_ca, &an_cd, 0, FSTATE_STAR, loc + 206, 0, pv + 228, 0, 0 }, /* 108: an* at pci? */
+    { &aue_ca, &aue_cd, 0, FSTATE_STAR, loc + 208, 0, pv + 230, 0, 0 }, /* 109: aue* at uhub? */
+    { &axe_ca, &axe_cd, 0, FSTATE_STAR, loc + 214, 0, pv + 232, 0, 0 }, /* 110: axe* at uhub? */
+    { &axen_ca, &axen_cd, 0, FSTATE_STAR, loc + 220, 0, pv + 234, 0, 0 }, /* 111: axen* at uhub? */
+    { &smsc_ca, &smsc_cd, 0, FSTATE_STAR, loc + 226, 0, pv + 236, 0, 0 }, /* 112: smsc* at uhub? */
+    { &cue_ca, &cue_cd, 0, FSTATE_STAR, loc + 232, 0, pv + 238, 0, 0 }, /* 113: cue* at uhub? */
+    { &kue_ca, &kue_cd, 0, FSTATE_STAR, loc + 238, 0, pv + 240, 0, 0 }, /* 114: kue* at uhub? */
+    { &cdce_ca, &cdce_cd, 0, FSTATE_STAR, loc + 244, 0, pv + 242, 0, 0 }, /* 115: cdce* at uhub? */
+    { &urndis_ca, &urndis_cd, 0, FSTATE_STAR, loc + 250, 0, pv + 244, 0, 0 }, /* 116: urndis* at uhub? */
+    { &uncm_ca, &uncm_cd, 0, FSTATE_STAR, loc + 256, 0, pv + 246, 0, 0 }, /* 117: uncm* at uhub? */
+    { &ipheth_ca, &ipheth_cd, 0, FSTATE_STAR, loc + 262, 0, pv + 248, 0, 0 }, /* 118: ipheth* at uhub? */
+    { &uche_ca, &uche_cd, 0, FSTATE_STAR, loc + 268, 0, pv + 250, 0, 0 }, /* 119: uche* at uhub? */
+    { &ugl_ca, &ugl_cd, 0, FSTATE_STAR, loc + 274, 0, pv + 252, 0, 0 }, /* 120: ugl* at uhub? */
+    { &udav_ca, &udav_cd, 0, FSTATE_STAR, loc + 280, 0, pv + 254, 0, 0 }, /* 121: udav* at uhub? */
+    { &mos_ca, &mos_cd, 0, FSTATE_STAR, loc + 286, 0, pv + 256, 0, 0 }, /* 122: mos* at uhub? */
+    { &mue_ca, &mue_cd, 0, FSTATE_STAR, loc + 292, 0, pv + 258, 0, 0 }, /* 123: mue* at uhub? */
+    { &url_ca, &url_cd, 0, FSTATE_STAR, loc + 298, 0, pv + 260, 0, 0 }, /* 124: url* at uhub? */
+    { &ure_ca, &ure_cd, 0, FSTATE_STAR, loc + 304, 0, pv + 262, 0, 0 }, /* 125: ure* at uhub? */
+    { &uaq_ca, &uaq_cd, 0, FSTATE_STAR, loc + 310, 0, pv + 264, 0, 0 }, /* 126: uaq* at uhub? */
+    { &wi_usb_ca, &wi_cd, 0, FSTATE_STAR, loc + 316, 0, pv + 266, 0, 0 }, /* 127: wi* at uhub? */
+    { &atu_ca, &atu_cd, 0, FSTATE_STAR, loc + 322, 0, pv + 268, 0, 0 }, /* 128: atu* at uhub? */
+    { &uath_ca, &uath_cd, 0, FSTATE_STAR, loc + 328, 0, pv + 270, 0, 0 }, /* 129: uath* at uhub? */
+    { &ural_ca, &ural_cd, 0, FSTATE_STAR, loc + 334, 0, pv + 272, 0, 0 }, /* 130: ural* at uhub? */
+    { &rum_ca, &rum_cd, 0, FSTATE_STAR, loc + 340, 0, pv + 274, 0, 0 }, /* 131: rum* at uhub? */
+    { &run_ca, &run_cd, 0, FSTATE_STAR, loc + 346, 0, pv + 276, 0, 0 }, /* 132: run* at uhub? */
+    { &mtw_ca, &mtw_cd, 0, FSTATE_STAR, loc + 352, 0, pv + 278, 0, 0 }, /* 133: mtw* at uhub? */
+    { &otus_ca, &otus_cd, 0, FSTATE_STAR, loc + 358, 0, pv + 280, 0, 0 }, /* 134: otus* at uhub? */
+    { &athn_usb_ca, &athn_cd, 0, FSTATE_STAR, loc + 364, 0, pv + 282, 0, 0 }, /* 135: athn* at uhub? */
+    { &zyd_ca, &zyd_cd, 0, FSTATE_STAR, loc + 370, 0, pv + 284, 0, 0 }, /* 136: zyd* at uhub? */
+    { &upgt_ca, &upgt_cd, 0, FSTATE_STAR, loc + 376, 0, pv + 286, 0, 0 }, /* 137: upgt* at uhub? */
+    { &urtw_ca, &urtw_cd, 0, FSTATE_STAR, loc + 382, 0, pv + 288, 0, 0 }, /* 138: urtw* at uhub? */
+    { &rsu_ca, &rsu_cd, 0, FSTATE_STAR, loc + 388, 0, pv + 290, 0, 0 }, /* 139: rsu* at uhub? */
+    { &urtwn_ca, &urtwn_cd, 0, FSTATE_STAR, loc + 394, 0, pv + 292, 0, 0 }, /* 140: urtwn* at uhub? */
+    { &bwfm_usb_ca, &bwfm_cd, 0, FSTATE_STAR, loc + 400, 0, pv + 294, 0, 0 }, /* 141: bwfm* at uhub? */
+    { &sk_ca, &sk_cd, 0, FSTATE_STAR, loc + 406, 0, pv + 296, 0, 0 }, /* 142: sk* at skc? */
+    { &msk_ca, &msk_cd, 0, FSTATE_STAR, loc + 407, 0, pv + 298, 0, 0 }, /* 143: msk* at mskc? */
+    { &tht_ca, &tht_cd, 0, FSTATE_STAR, loc + 408, 0, pv + 300, 0, 0 }, /* 144: tht* at thtc? */
+    { &exphy_ca, &exphy_cd, 0, FSTATE_STAR, loc + 409, 0, pv + 302, 0, 0 }, /* 145: exphy* at mii? */
+    { &inphy_ca, &inphy_cd, 0, FSTATE_STAR, loc + 410, 0, pv + 353, 0, 0 }, /* 146: inphy* at mii? */
+    { &iophy_ca, &iophy_cd, 0, FSTATE_STAR, loc + 411, 0, pv + 404, 0, 0 }, /* 147: iophy* at mii? */
+    { &icsphy_ca, &icsphy_cd, 0, FSTATE_STAR, loc + 412, 0, pv + 455, 0, 0 }, /* 148: icsphy* at mii? */
+    { &lxtphy_ca, &lxtphy_cd, 0, FSTATE_STAR, loc + 413, 0, pv + 506, 0, 0 }, /* 149: lxtphy* at mii? */
+    { &nsphy_ca, &nsphy_cd, 0, FSTATE_STAR, loc + 414, 0, pv + 557, 0, 0 }, /* 150: nsphy* at mii? */
+    { &nsphyter_ca, &nsphyter_cd, 0, FSTATE_STAR, loc + 415, 0, pv + 608, 0, 0 }, /* 151: nsphyter* at mii? */
+    { &qsphy_ca, &qsphy_cd, 0, FSTATE_STAR, loc + 416, 0, pv + 659, 0, 0 }, /* 152: qsphy* at mii? */
+    { &luphy_ca, &luphy_cd, 0, FSTATE_STAR, loc + 417, 0, pv + 710, 0, 0 }, /* 153: luphy* at mii? */
+    { &sqphy_ca, &sqphy_cd, 0, FSTATE_STAR, loc + 418, 0, pv + 761, 0, 0 }, /* 154: sqphy* at mii? */
+    { &rlphy_ca, &rlphy_cd, 0, FSTATE_STAR, loc + 419, 0, pv + 812, 0, 0 }, /* 155: rlphy* at mii? */
+    { &mtdphy_ca, &mtdphy_cd, 0, FSTATE_STAR, loc + 420, 0, pv + 863, 0, 0 }, /* 156: mtdphy* at mii? */
+    { &dcphy_ca, &dcphy_cd, 0, FSTATE_STAR, loc + 421, 0, pv + 914, 0, 0 }, /* 157: dcphy* at mii? */
+    { &acphy_ca, &acphy_cd, 0, FSTATE_STAR, loc + 422, 0, pv + 965, 0, 0 }, /* 158: acphy* at mii? */
+    { &amphy_ca, &amphy_cd, 0, FSTATE_STAR, loc + 423, 0, pv + 1016, 0, 0 }, /* 159: amphy* at mii? */
+    { &tqphy_ca, &tqphy_cd, 0, FSTATE_STAR, loc + 424, 0, pv + 1067, 0, 0 }, /* 160: tqphy* at mii? */
+    { &bmtphy_ca, &bmtphy_cd, 0, FSTATE_STAR, loc + 425, 0, pv + 1118, 0, 0 }, /* 161: bmtphy* at mii? */
+    { &brgphy_ca, &brgphy_cd, 0, FSTATE_STAR, loc + 426, 0, pv + 1169, 0, 0 }, /* 162: brgphy* at mii? */
+    { &eephy_ca, &eephy_cd, 0, FSTATE_STAR, loc + 427, 0, pv + 1220, 0, 0 }, /* 163: eephy* at mii? */
+    { &xmphy_ca, &xmphy_cd, 0, FSTATE_STAR, loc + 428, 0, pv + 1271, 0, 0 }, /* 164: xmphy* at mii? */
+    { &nsgphy_ca, &nsgphy_cd, 0, FSTATE_STAR, loc + 429, 0, pv + 1322, 0, 0 }, /* 165: nsgphy* at mii? */
+    { &rgephy_ca, &rgephy_cd, 0, FSTATE_STAR, loc + 430, 0, pv + 1373, 0, 0 }, /* 166: rgephy* at mii? */
+    { &urlphy_ca, &urlphy_cd, 0, FSTATE_STAR, loc + 431, 0, pv + 1424, 0, 0 }, /* 167: urlphy* at mii? */
+    { &ciphy_ca, &ciphy_cd, 0, FSTATE_STAR, loc + 432, 0, pv + 1475, 0, 0 }, /* 168: ciphy* at mii? */
+    { &gentbi_ca, &gentbi_cd, 0, FSTATE_STAR, loc + 433, 0, pv + 1526, 0, 0 }, /* 169: gentbi* at mii? */
+    { &etphy_ca, &etphy_cd, 0, FSTATE_STAR, loc + 434, 0, pv + 1577, 0, 0 }, /* 170: etphy* at mii? */
+    { &jmphy_ca, &jmphy_cd, 0, FSTATE_STAR, loc + 435, 0, pv + 1628, 0, 0 }, /* 171: jmphy* at mii? */
+    { &atphy_ca, &atphy_cd, 0, FSTATE_STAR, loc + 436, 0, pv + 1679, 0, 0 }, /* 172: atphy* at mii? */
+    { &ipgphy_ca, &ipgphy_cd, 0, FSTATE_STAR, loc + 437, 0, pv + 1730, 0, 0 }, /* 173: ipgphy* at mii? */
+    { &ukphy_ca, &ukphy_cd, 0, FSTATE_STAR, loc + 438, 0, pv + 1781, 0, 0 }, /* 174: ukphy* at mii? */
+    { &umodem_ca, &umodem_cd, 0, FSTATE_STAR, loc + 439, 0, pv + 1832, 0, 0 }, /* 175: umodem* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 445, 0, pv + 1834, 0, 0 }, /* 176: ucom* at umodem? */
+    { &uvisor_ca, &uvisor_cd, 0, FSTATE_STAR, loc + 446, 0, pv + 1836, 0, 0 }, /* 177: uvisor* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 452, 0, pv + 1838, 0, 0 }, /* 178: ucom* at uvisor? */
+    { &uvscom_ca, &uvscom_cd, 0, FSTATE_STAR, loc + 453, 0, pv + 1840, 0, 0 }, /* 179: uvscom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 459, 0, pv + 1842, 0, 0 }, /* 180: ucom* at uvscom? */
+    { &ubsa_ca, &ubsa_cd, 0, FSTATE_STAR, loc + 460, 0, pv + 1844, 0, 0 }, /* 181: ubsa* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 466, 0, pv + 1846, 0, 0 }, /* 182: ucom* at ubsa? */
+    { &ukspan_ca, &ukspan_cd, 0, FSTATE_STAR, loc + 467, 0, pv + 1848, 0, 0 }, /* 183: ukspan* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 473, 0, pv + 1850, 0, 0 }, /* 184: ucom* at ukspan? */
+    { &uftdi_ca, &uftdi_cd, 0, FSTATE_STAR, loc + 474, 0, pv + 1852, 0, 0 }, /* 185: uftdi* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 480, 0, pv + 1854, 0, 0 }, /* 186: ucom* at uftdi? */
+    { &uplcom_ca, &uplcom_cd, 0, FSTATE_STAR, loc + 481, 0, pv + 1856, 0, 0 }, /* 187: uplcom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 487, 0, pv + 1858, 0, 0 }, /* 188: ucom* at uplcom? */
+    { &umct_ca, &umct_cd, 0, FSTATE_STAR, loc + 488, 0, pv + 1860, 0, 0 }, /* 189: umct* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 494, 0, pv + 1862, 0, 0 }, /* 190: ucom* at umct? */
+    { &uslcom_ca, &uslcom_cd, 0, FSTATE_STAR, loc + 495, 0, pv + 1864, 0, 0 }, /* 191: uslcom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 501, 0, pv + 1866, 0, 0 }, /* 192: ucom* at uslcom? */
+    { &uscom_ca, &uscom_cd, 0, FSTATE_STAR, loc + 502, 0, pv + 1868, 0, 0 }, /* 193: uscom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 508, 0, pv + 1870, 0, 0 }, /* 194: ucom* at uscom? */
+    { &ucrcom_ca, &ucrcom_cd, 0, FSTATE_STAR, loc + 509, 0, pv + 1872, 0, 0 }, /* 195: ucrcom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 515, 0, pv + 1874, 0, 0 }, /* 196: ucom* at ucrcom? */
+    { &uark_ca, &uark_cd, 0, FSTATE_STAR, loc + 516, 0, pv + 1876, 0, 0 }, /* 197: uark* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 522, 0, pv + 1878, 0, 0 }, /* 198: ucom* at uark? */
+    { &moscom_ca, &moscom_cd, 0, FSTATE_STAR, loc + 523, 0, pv + 1880, 0, 0 }, /* 199: moscom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 529, 0, pv + 1882, 0, 0 }, /* 200: ucom* at moscom? */
+    { &umcs_ca, &umcs_cd, 0, FSTATE_STAR, loc + 530, 0, pv + 1884, 0, 0 }, /* 201: umcs* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 536, 0, pv + 1886, 0, 0 }, /* 202: ucom* at umcs? */
+    { &uipaq_ca, &uipaq_cd, 0, FSTATE_STAR, loc + 537, 0, pv + 1888, 0, 0 }, /* 203: uipaq* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 543, 0, pv + 1890, 0, 0 }, /* 204: ucom* at uipaq? */
+    { &umsm_ca, &umsm_cd, 0, FSTATE_STAR, loc + 544, 0, pv + 1892, 0, 0 }, /* 205: umsm* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 550, 0, pv + 1894, 0, 0 }, /* 206: ucom* at umsm? */
+    { &uchcom_ca, &uchcom_cd, 0, FSTATE_STAR, loc + 551, 0, pv + 1896, 0, 0 }, /* 207: uchcom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 557, 0, pv + 1898, 0, 0 }, /* 208: ucom* at uchcom? */
+    { &uticom_ca, &uticom_cd, 0, FSTATE_STAR, loc + 558, 0, pv + 1900, 0, 0 }, /* 209: uticom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 564, 0, pv + 1902, 0, 0 }, /* 210: ucom* at uticom? */
+    { &uxrcom_ca, &uxrcom_cd, 0, FSTATE_STAR, loc + 565, 0, pv + 1904, 0, 0 }, /* 211: uxrcom* at uhub? */
+    { &ucom_ca, &ucom_cd, 0, FSTATE_STAR, loc + 571, 0, pv + 1906, 0, 0 }, /* 212: ucom* at uxrcom? */
     { 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 };
 
 short cfroots[] = { 0, -1 };
 
 /* the drivers of this kernel, for /proc/driver and the PCI id report */
-struct cfdriver *const freetnu_cfdrivers[] = { &acphy_cd, &acx_cd, &age_cd, &ahc_cd, &ahd_cd, &alc_cd, &ale_cd, &ami_cd, &amphy_cd, &an_cd, &aq_cd, &arc_cd, &ath_cd, &athn_cd, &atphy_cd, &atu_cd, &atw_cd, &aue_cd, &axe_cd, &axen_cd, &bce_cd, &bge_cd, &bmtphy_cd, &bnx_cd, &bnxt_cd, &brgphy_cd, &bwfm_cd, &bwi_cd, &cas_cd, &cdce_cd, &ciphy_cd, &ciss_cd, &cue_cd, &dc_cd, &dcphy_cd, &de_cd, &eephy_cd, &em_cd, &epic_cd, &et_cd, &etphy_cd, &exphy_cd, &fxp_cd, &gem_cd, &gentbi_cd, &iavf_cd, &ice_cd, &icsphy_cd, &igc_cd, &inphy_cd, &iophy_cd, &ipgphy_cd, &ipheth_cd, &ipw_cd, &iwi_cd, &iwm_cd, &iwn_cd, &iwx_cd, &ix_cd, &ixgb_cd, &ixl_cd, &ixv_cd, &jme_cd, &jmphy_cd, &kue_cd, &lii_cd, &luphy_cd, &lxtphy_cd, &mainbus_cd, &malo_cd, &mcx_cd, &mfi_cd, &mfii_cd, &mos_cd, &moscom_cd, &mpi_cd, &mpii_cd, &msk_cd, &mskc_cd, &mtdphy_cd, &mtw_cd, &mue_cd, &mwx_cd, &myx_cd, &nfe_cd, &ngbe_cd, &nsgphy_cd, &nsphy_cd, &nsphyter_cd, &oce_cd, &otus_cd, &pci_cd, &pckbc_cd, &pcn_cd, &pgt_cd, &pms_cd, &qsphy_cd, &qwx_cd, &qwz_cd, &ral_cd, &re_cd, &rge_cd, &rgephy_cd, &rl_cd, &rlphy_cd, &rsu_cd, &rtsx_cd, &rtw_cd, &rtwn_cd, &rum_cd, &run_cd, &scsibus_cd, &sd_cd, &sdhc_cd, &sdmmc_cd, &se_cd, &siop_cd, &sis_cd, &sk_cd, &skc_cd, &smsc_cd, &sqphy_cd, &stge_cd, &tht_cd, &thtc_cd, &ti_cd, &tqphy_cd, &twe_cd, &txp_cd, &uaq_cd, &uark_cd, &uath_cd, &ubsa_cd, &uchcom_cd, &ucom_cd, &ucrcom_cd, &udav_cd, &ufshci_cd, &uftdi_cd, &ugl_cd, &uhub_cd, &uipaq_cd, &ukphy_cd, &ukspan_cd, &umcs_cd, &umct_cd, &umodem_cd, &umsm_cd, &uncm_cd, &upgt_cd, &uplcom_cd, &ural_cd, &ure_cd, &url_cd, &urlphy_cd, &urndis_cd, &urtw_cd, &urtwn_cd, &uscom_cd, &uslcom_cd, &uticom_cd, &uvisor_cd, &uvscom_cd, &uxrcom_cd, &vge_cd, &vic_cd, &vmwpvs_cd, &vmx_cd, &vr_cd, &wi_cd, &wpi_cd, &wsmouse_cd, &xge_cd, &xl_cd, &xmphy_cd, &zyd_cd, 0 };
+struct cfdriver *const freetnu_cfdrivers[] = { &acphy_cd, &acx_cd, &age_cd, &ahc_cd, &ahd_cd, &alc_cd, &ale_cd, &ami_cd, &amphy_cd, &an_cd, &aq_cd, &arc_cd, &ath_cd, &athn_cd, &atphy_cd, &atu_cd, &atw_cd, &aue_cd, &axe_cd, &axen_cd, &bce_cd, &bge_cd, &bmtphy_cd, &bnx_cd, &bnxt_cd, &brgphy_cd, &bwfm_cd, &bwi_cd, &cas_cd, &cdce_cd, &ciphy_cd, &ciss_cd, &cue_cd, &dc_cd, &dcphy_cd, &de_cd, &dwqe_cd, &eephy_cd, &em_cd, &ep_cd, &epic_cd, &et_cd, &etphy_cd, &exphy_cd, &fxp_cd, &gem_cd, &gentbi_cd, &hme_cd, &iavf_cd, &ice_cd, &icsphy_cd, &igc_cd, &inphy_cd, &iophy_cd, &ipgphy_cd, &ipheth_cd, &ipw_cd, &iwi_cd, &iwm_cd, &iwn_cd, &iwx_cd, &ix_cd, &ixgb_cd, &ixl_cd, &ixv_cd, &jme_cd, &jmphy_cd, &kue_cd, &lge_cd, &lii_cd, &luphy_cd, &lxtphy_cd, &mainbus_cd, &malo_cd, &mcx_cd, &mfi_cd, &mfii_cd, &mos_cd, &moscom_cd, &mpi_cd, &mpii_cd, &msk_cd, &mskc_cd, &mtd_cd, &mtdphy_cd, &mtw_cd, &mue_cd, &mwx_cd, &myx_cd, &ne_cd, &nep_cd, &nfe_cd, &ngbe_cd, &nge_cd, &nsgphy_cd, &nsphy_cd, &nsphyter_cd, &nxe_cd, &oce_cd, &otus_cd, &pci_cd, &pckbc_cd, &pcn_cd, &pgt_cd, &pms_cd, &qsphy_cd, &qwx_cd, &qwz_cd, &ral_cd, &re_cd, &rge_cd, &rgephy_cd, &rl_cd, &rlphy_cd, &rsu_cd, &rtsx_cd, &rtw_cd, &rtwn_cd, &rum_cd, &run_cd, &scsibus_cd, &sd_cd, &sdhc_cd, &sdmmc_cd, &se_cd, &sf_cd, &siop_cd, &sis_cd, &sk_cd, &skc_cd, &smsc_cd, &sqphy_cd, &ste_cd, &stge_cd, &tht_cd, &thtc_cd, &ti_cd, &tl_cd, &tqphy_cd, &twe_cd, &txp_cd, &uaq_cd, &uark_cd, &uath_cd, &ubsa_cd, &uchcom_cd, &uche_cd, &ucom_cd, &ucrcom_cd, &udav_cd, &ufshci_cd, &uftdi_cd, &ugl_cd, &uhub_cd, &uipaq_cd, &ukphy_cd, &ukspan_cd, &umcs_cd, &umct_cd, &umodem_cd, &umsm_cd, &uncm_cd, &upgt_cd, &uplcom_cd, &ural_cd, &ure_cd, &url_cd, &urlphy_cd, &urndis_cd, &urtw_cd, &urtwn_cd, &uscom_cd, &uslcom_cd, &uticom_cd, &uvisor_cd, &uvscom_cd, &uxrcom_cd, &vge_cd, &vic_cd, &vmwpvs_cd, &vmx_cd, &vr_cd, &vte_cd, &wb_cd, &wi_cd, &wpi_cd, &wsmouse_cd, &xge_cd, &xl_cd, &xmphy_cd, &zyd_cd, 0 };

@@ -231,6 +231,9 @@ extern struct uvmexp uvmexp;
 /* Constraint ranges, set by MD code. */
 extern struct uvm_constraint_range  isa_constraint;
 extern struct uvm_constraint_range  dma_constraint;
+#ifdef __FreeTNU__
+paddr_t	vtophys(vaddr_t);	/* freetnu/bus_dma.c: for drivers older than bus_dma(9) */
+#endif
 extern struct uvm_constraint_range  no_constraint;
 extern struct uvm_constraint_range *uvm_md_constraints[];
 

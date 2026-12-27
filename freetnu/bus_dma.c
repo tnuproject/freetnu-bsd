@@ -486,6 +486,29 @@ done:
 	return (0);
 }
 
+/*
+ * The drivers from before bus_dma(9) give their cards (32 bits, one piece)
+ * the addresses of mbufs and of what km_alloc(9) and bus_dmamem_alloc(9)
+ * gave them: all of it is below 4 GiB.  Anything else would have the card
+ * write into somebody's memory: it gets a page of nobody's.
+ */
+paddr_t
+vtophys(vaddr_t va)
+{
+	static void *nobodys;
+	uint64_t pa = freetnu_vtophys((const void *)va);
+
+	if (pa != 0 && !DMA_HIGH(pa))
+		return (pa);
+	if (nobodys == NULL) {
+		printf("vtophys: 0x%lx is not for a card of 32 bits\n", va);
+		nobodys = freetnu_low_alloc(2, 1);
+		if (nobodys == NULL)
+			panic("vtophys: 0x%lx", va);
+	}
+	return (freetnu_vtophys(nobodys));
+}
+
 int
 _bus_dmamem_alloc(bus_dma_tag_t t, bus_size_t size, bus_size_t alignment,
     bus_size_t boundary, bus_dma_segment_t *segs, int nsegs, int *rsegs,

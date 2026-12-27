@@ -87,6 +87,20 @@ aq*		at pci?		# Aquantia aQtion Ethernet
 igc*		at pci?		# Intel I225 Ethernet
 ngbe*		at pci?		# WangXun WX1860 Ethernet
 de*		at pci?		# DC21X4X-based ethernet
+nge*		at pci?		# National Semiconductor DP83820 GigE
+lge*		at pci?		# Level 1 LXT1001 GigE
+sf*		at pci?		# Adaptec AIC-6915 ethernet
+ste*		at pci?		# Sundance ST201 ethernet
+wb*		at pci?		# Winbond W89C840F ethernet
+mtd*		at pci?		# Myson MTD803 ethernet
+tl*		at pci?		# Compaq ThunderLAN ethernet
+vte*		at pci?		# RDC R6040 ethernet
+hme*		at pci?		# Sun HME ("happy meal") ethernet
+nep*		at pci?		# Sun Neptune 10Gb ethernet
+nxe*		at pci?		# NetXen/QLogic 10Gb ethernet
+ne*		at pci?		# NE2000-compatible ethernet
+ep*		at pci?		# 3C59x ethernet
+dwqe*		at pci?		# Intel Elkhart Lake (Atom x6000, Celeron J6412) ethernet
 # Disk controllers: RAID, SAS and SCSI adapters, virtual machines, UFS. (SATA,
 # IDE, NVMe, SD cards, USB and virtio have drivers in Rust.)
 mfii*		at pci?		# LSI MegaRAID SAS Fusion RAID
@@ -148,6 +162,7 @@ cdce*		at uhub?	# CDC Ethernet
 urndis*		at uhub?	# Remote NDIS Ethernet
 uncm*		at uhub?	# Network Control Model
 ipheth*		at uhub?	# iPhone and iPad personal hotspot
+uche*		at uhub?	# WCH CH9200 10/100 Ethernet
 ugl*		at uhub?	# Genesys Logic GL620USB-A host-to-host `network'
 udav*		at uhub?	# Davicom DM9601 based Ethernet
 mos*		at uhub?	# MOSCHIP MCS7730/7830 10/100 Ethernet

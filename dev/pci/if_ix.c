@@ -106,6 +106,12 @@ const struct pci_matchid ixgbe_devices[] = {
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_E610_10G },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_E610_2_5G },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_E610_SGMII },
+#ifdef __FreeTNU__
+	/* backplane variants that the shared code knows */
+	{ PCI_VENDOR_INTEL, IXGBE_DEV_ID_82599_KR },
+	{ PCI_VENDOR_INTEL, IXGBE_DEV_ID_X550EM_X_XFI },
+	{ PCI_VENDOR_INTEL, IXGBE_DEV_ID_E610_BACKPLANE },
+#endif
 };
 
 /*********************************************************************

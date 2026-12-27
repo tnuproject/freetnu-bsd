@@ -3496,7 +3496,11 @@ aq_intr(void *arg)
 		    (1 << aq->q_rx.rx_irq));
 	}
 
+#ifdef __FreeTNU__
+	return (status != 0);
+#else
 	return 1;
+#endif
 }
 
 void

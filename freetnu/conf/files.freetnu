@@ -32,6 +32,8 @@ device	wsmouse
 attach	wsmouse at wsmousedev
 device	ipheth: ether, ifnet, ifmedia
 attach	ipheth at uhub
+device	uche: ether, ifnet, ifmedia
+attach	uche at uhub
 file	dev/usb/usbdi.c
 file	dev/usb/usbdi_util.c
 file	dev/usb/usb_mem.c
@@ -68,3 +70,9 @@ file	lib/libkern/strnlen.c
 file	lib/libkern/strnstr.c
 file	lib/libkern/strrchr.c
 file	lib/libkern/timingsafe_bcmp.c
+
+# in OpenBSD only sparc64's list has it (QEMU's -device sunhme)
+device	hme: ether, ifnet, ifmedia, mii
+file	dev/ic/hme.c			hme
+attach	hme at pci with hme_pci
+file	dev/pci/if_hme_pci.c		hme_pci

@@ -230,6 +230,11 @@ udav_attach(struct device *parent, struct device *self, void *aux)
 
 	s = splnet();
 
+#ifdef __FreeTNU__
+	/* A DM9620 says so in register 0x2c; as a DM9601 it frames as one. */
+	if (udav_csr_read1(sc, 0x2c) == 1)
+		udav_csr_write1(sc, 0x29, udav_csr_read1(sc, 0x29) & 0x7f);
+#endif
 	/* reset the adapter */
 	udav_reset(sc);
 
