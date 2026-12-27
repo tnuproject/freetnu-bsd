@@ -265,6 +265,11 @@ int rtw88xxa_read_efuse(struct rtw_dev *rtwdev, u8 *log_map)
 			ether_addr_copy(efuse->addr, map->rtw8812au.mac_addr);
 		break;
 	case RTW_HCI_TYPE_PCIE:
+#ifdef __FreeTNU__
+		/* own/rtw88/rings.c */
+		ether_addr_copy(efuse->addr, log_map + 0xd0);
+		break;
+#endif
 	case RTW_HCI_TYPE_SDIO:
 	default:
 		/* unsupported now */
@@ -576,6 +581,11 @@ static void rtw88xxa_phy_bb_config(struct rtw_dev *rtwdev)
 
 	/* power on BB/RF domain */
 	val8 = rtw_read8(rtwdev, REG_SYS_FUNC_EN);
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_PCIE)
+		val8 |= BIT_FEN_PCIEA;
+	else
+#endif
 	val8 |= BIT_FEN_USBA;
 	rtw_write8(rtwdev, REG_SYS_FUNC_EN, val8);
 
@@ -698,11 +708,24 @@ static void rtw88xxa_pwrtrack_init(struct rtw_dev *rtwdev)
 	dm_info->thermal_meter_k = rtwdev->efuse.thermal_meter_k;
 }
 
+#ifdef __FreeTNU__
+/* The same chips behind PCI (own/rtw88/rings.c) have none of USB's registers. */
+static enum usb_device_speed rtw88xxa_usb_speed(struct rtw_dev *rtwdev)
+{
+	return rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB ?
+	       rtw_get_usb_priv(rtwdev)->udev->speed : USB_SPEED_UNKNOWN;
+}
+
+#endif
 void rtw88xxa_power_off(struct rtw_dev *rtwdev,
 			const struct rtw_pwr_seq_cmd *const *enter_lps_flow)
 {
+#ifdef __FreeTNU__
+	enum usb_device_speed speed = rtw88xxa_usb_speed(rtwdev);
+#else
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
 	enum usb_device_speed speed = rtwusb->udev->speed;
+#endif
 	u16 ori_fsmc0;
 	u8 reg_cr;
 
@@ -1006,7 +1029,9 @@ static void rtw88xxa_switch_band(struct rtw_dev *rtwdev, u8 new_band, u8 bw)
 
 int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 {
+#ifndef __FreeTNU__
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
+#endif
 	const struct rtw_chip_info *chip = rtwdev->chip;
 	struct rtw_efuse *efuse = &rtwdev->efuse;
 	struct rtw_hal *hal = &rtwdev->hal;
@@ -1109,6 +1134,9 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 	rtw_write8_set(rtwdev, REG_FWHW_TXQ_CTRL, BIT(7));
 	rtw_write8(rtwdev, REG_ACKTO, 0x80);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB)
+#endif
 	rtw88xxau_tx_aggregation(rtwdev);
 
 	rtw88xxa_init_beacon_parameters(rtwdev);
@@ -1116,12 +1144,18 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 
 	rtw_hci_interface_cfg(rtwdev);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB) {
+#endif
 	/* usb3 rx interval */
 	rtw_write8(rtwdev, REG_USB3_RXITV, 0x01);
 
 	/* burst length=4, set 0x3400 for burst length=2 */
 	rtw_write16(rtwdev, REG_RXDMA_STATUS, 0x7400);
 	rtw_write8(rtwdev, REG_RXDMA_STATUS + 1, 0xf5);
+#ifdef __FreeTNU__
+	}
+#endif
 
 	/* 0x456 = 0x70, sugguested by Zhilin */
 	if (chip->id == RTW_CHIP_TYPE_8821A)
@@ -1133,7 +1167,11 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 	rtw_write8(rtwdev, REG_USTIME_TSF, 0x50);
 	rtw_write8(rtwdev, REG_USTIME_EDCA, 0x50);
 
+#ifdef __FreeTNU__
+	if (rtw88xxa_usb_speed(rtwdev) == USB_SPEED_SUPER)
+#else
 	if (rtwusb->udev->speed == USB_SPEED_SUPER)
+#endif
 		/* Disable U1/U2 Mode to avoid 2.5G spur in USB3.0. */
 		rtw_write8_clr(rtwdev, REG_USB_MOD, BIT(4) | BIT(3));
 
@@ -1208,11 +1246,17 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 
 	rtw_write16(rtwdev, REG_TX_RPT_TIME, 0x3df0);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB) {
+#endif
 	/* Reset USB mode switch setting */
 	rtw_write8(rtwdev, REG_SYS_SDIO_CTRL, 0x0);
 	rtw_write8(rtwdev, REG_ACLK_MON, 0x0);
 
 	rtw_write8(rtwdev, REG_USB_HRPWM, 0);
+#ifdef __FreeTNU__
+	}
+#endif
 
 	/* ack for xmit mgmt frames. */
 	rtw_write32_set(rtwdev, REG_FWHW_TXQ_CTRL, BIT(12));
