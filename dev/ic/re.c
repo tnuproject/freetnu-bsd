@@ -250,6 +250,7 @@ static const struct re_revision {
 	{ RL_HWREV_8168G,	"RTL8168G/8111G" },
 	{ RL_HWREV_8168GU,	"RTL8168GU/8111GU" },
 	{ RL_HWREV_8168H,	"RTL8168H/8111H" },
+	{ RL_HWREV_8168M,	"RTL8168M/8111M" },
 	{ RL_HWREV_8105E,	"RTL8105E" },
 	{ RL_HWREV_8105E_SPIN1,	"RTL8105E" },
 	{ RL_HWREV_8168D,	"RTL8168D/8111D" },
@@ -672,6 +673,21 @@ re_attach(struct rl_softc *sc, const char *intrstr)
 
 	sc->sc_hwrev = CSR_READ_4(sc, RL_TXCFG) & RL_TXCFG_HWREV;
 
+	/*
+	 * FreeTNU: mainboards get new revisions of this chip that nobody has
+	 * a name for yet.  Realtek has built them all like the RTL8168H; with
+	 * no flags at all such a card would read its address from an EEPROM
+	 * that is not there and never receive a frame.
+	 */
+	for (rr = re_revisions; rr->re_name != NULL; rr++)
+		if (rr->re_chipid == sc->sc_hwrev)
+			break;
+	if (rr->re_name == NULL && (sc->rl_flags & RL_FLAG_PCIE)) {
+		printf(": revision 0x%04x is new, taken for an RTL8168H",
+		    sc->sc_hwrev >> 16);
+		sc->sc_hwrev = RL_HWREV_8168H;
+	}
+
 	switch (sc->sc_hwrev) {
 	case RL_HWREV_8139CPLUS:
 		sc->rl_flags |= RL_FLAG_FASTETHER | RL_FLAG_AUTOPAD;
@@ -770,6 +786,7 @@ re_attach(struct rl_softc *sc, const char *intrstr)
 	case RL_HWREV_8168G:
 	case RL_HWREV_8168GU:
 	case RL_HWREV_8168H:
+	case RL_HWREV_8168M:
 	case RL_HWREV_8411B:
 		if (sc->sc_product == PCI_PRODUCT_REALTEK_RT8101E) {
 			/* RTL8106EUS */
