@@ -3935,6 +3935,11 @@ static void rtw8822c_dpk_cal_gs(struct rtw_dev *rtwdev, u8 path)
 	tmp_gs = (tmp_gs * 910) >> 10;
 	tmp_gs = DIV_ROUND_CLOSEST(tmp_gs, 10);
 
+#ifdef __FreeTNU__
+	/* a card that has measured nothing: as without this calibration (it is divided by it later) */
+	if (tmp_gs == 0)
+		tmp_gs = 0x5b;
+#endif
 	if (path == RF_PATH_A)
 		rtw_write32_mask(rtwdev, REG_DPD_CTL0_S0, BIT_GS_PWSF, tmp_gs);
 	else

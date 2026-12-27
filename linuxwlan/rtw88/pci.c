@@ -1181,7 +1181,8 @@ static irqreturn_t rtw_pci_interrupt_threadfn(int irq, void *dev)
 	spin_lock_bh(&rtwpci->irq_lock);
 	rtw_pci_irq_recognized(rtwdev, rtwpci, irq_status);
 #ifdef __FreeTNU__
-	lx_irq_had(irq, irq_status[0] | irq_status[1] | irq_status[3]);
+	/* (while it is stopped it raises none: one that is found then has not been lost) */
+	lx_irq_had(irq, rtwpci->running ? irq_status[0] | irq_status[1] | irq_status[3] : 0);
 #endif
 
 	if (irq_status[0] & IMR_MGNTDOK)
