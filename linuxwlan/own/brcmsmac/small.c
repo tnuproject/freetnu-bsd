@@ -16,8 +16,33 @@ say(int level, struct device *d, const char *f, va_list ap)
 void name(struct device *d, const char *f, ...) { va_list ap; va_start(ap, f); say(level, d, f, ap); va_end(ap); }
 SAY(__brcms_info, 6)
 SAY(__brcms_warn, 4)
-SAY(__brcms_err, 3)
 SAY(__brcms_crit, 2)
+
+/* What comes with each scan and is no error: that a network was joined, and what the driver need not do about it. */
+static int
+chat(const char *f)
+{
+	static const char *const ends[] = { "(implement)\n", "%sassociated\n" };
+	size_t n = strlen(f), k;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(ends); i++)
+		if ((k = strlen(ends[i])) <= n && strcmp(f + n - k, ends[i]) == 0)
+			return (1);
+	return (0);
+}
+
+void
+__brcms_err(struct device *d, const char *f, ...)
+{
+	va_list ap;
+
+	if (chat(f))
+		return;
+	va_start(ap, f);
+	say(3, d, f, ap);
+	va_end(ap);
+}
 
 void brcms_debugfs_init(void) { }
 void brcms_debugfs_exit(void) { }
