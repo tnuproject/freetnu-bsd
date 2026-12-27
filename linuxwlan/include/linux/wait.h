@@ -24,14 +24,23 @@ typedef struct wait_queue_head { int unused; } wait_queue_head_t;
 void	lx_wait(const volatile void *, long);
 
 #define wait_event(q, cond)		do { while (!(cond)) lx_wait(&(q), 0); } while (0)
+/*
+ * The condition is looked at once each time round, and not again when it has
+ * come true: ath10k sends its commands in there.
+ */
 #define wait_event_timeout(q, cond, t)						\
 ({										\
 	long left_ = (t);							\
 	unsigned long end_ = jiffies + left_;					\
-	while (!(cond) && (left_ = (long)(end_ - jiffies)) > 0)			\
+	bool true_;								\
+	for (;;) {								\
+		true_ = (cond);							\
+		left_ = (long)(end_ - jiffies);					\
+		if (true_ || left_ <= 0)					\
+			break;							\
 		lx_wait(&(q), left_);						\
-	left_ = (long)(end_ - jiffies);						\
-	(cond) ? (left_ > 0 ? left_ : 1L) : 0L;					\
+	}									\
+	true_ ? (left_ > 0 ? left_ : 1L) : 0L;					\
 })
 #define wait_event_interruptible(q, c)		({ wait_event(q, c); 0; })
 #define wait_event_interruptible_timeout(q, c, t) wait_event_timeout(q, c, t)
