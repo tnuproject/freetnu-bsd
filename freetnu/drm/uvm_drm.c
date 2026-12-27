@@ -38,15 +38,18 @@ static struct vm_map kernel_map_store;
 struct vm_map *kernel_map = &kernel_map_store;
 
 /*
- * A buffer of a few megabytes takes milliseconds to get and to clear: others
- * run in between, where the caller may sleep.
+ * A buffer of a few megabytes takes milliseconds to get, to clear, to copy and
+ * to give back: others run in between, where the caller may sleep.
  */
-static void
-breathe(void)
+void
+freetnu_drm_breathe(void)
 {
-	if (!cold && curcpu()->ci_ilevel == IPL_NONE &&
-	    freetnu_can_sleep() && freetnu_should_yield())
+	if (cold || curcpu()->ci_ilevel != IPL_NONE || !freetnu_can_sleep())
+		return;
+	if (freetnu_should_yield())
 		freetnu_yield();
+	else
+		freetnu_gfx_breathe();
 }
 
 /* ---- pages ---- */
@@ -151,7 +154,7 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 			align <<= 1;
 	while (done < n) {
 		if (flags & UVM_PLA_WAITOK)
-			breathe();
+			freetnu_drm_breathe();
 		pa = freetnu_contig_alloc(run, align, high);
 		if (pa == 0) {
 			if ((flags & UVM_PLA_WAITOK) && run == 1 && !cold &&
@@ -330,7 +333,11 @@ uao_detach(struct uvm_object *uobj)
 	for (i = 0; i < a->a_npages; i++)
 		if (a->a_pages[i] != NULL)
 			a->a_pages[i]->wire_count = 0;
-	aobj_free_range(a, 0, a->a_npages);
+	/* (nobody can find it any more) */
+	for (i = 0; i < a->a_npages; i += 256) {
+		aobj_free_range(a, i, MIN(i + 256, a->a_npages));
+		freetnu_drm_breathe();
+	}
 	freetnu_gfx_charge(a->a_maker, -aobj_own_pages(a->a_npages));
 	free(a->a_pages, M_DRM,
 	    MAX(a->a_npages, 1) * sizeof(struct vm_page *));
@@ -381,7 +388,7 @@ uvm_obj_wire(struct uvm_object *uobj, voff_t start, voff_t end,
 	KASSERT(uobj->pgops == &aobj_ops);
 	for (i = atop(start); i < atop(round_page(end)); i++) {
 		if (i % 16 == 0)
-			breathe();
+			freetnu_drm_breathe();
 		pg = aobj_page(a, i);
 		if (pg == NULL) {
 			uvm_obj_unwire(uobj, start, ptoa((voff_t)i));

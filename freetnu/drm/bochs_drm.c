@@ -210,6 +210,9 @@ copy_rect(struct bochs_softc *sc, struct drm_framebuffer *fb,
 	int y;
 
 	for (y = r->y1; y < r->y2; y++) {
+		/* (the state being committed holds fb and its pages) */
+		if (y % 16 == 0)
+			freetnu_drm_breathe();
 		off = fb->offsets[0] + (size_t)y * fb->pitches[0] + r->x1 * 4;
 		len = (r->x2 - r->x1) * 4;
 		dst = sc->vram + (size_t)y * pitch + r->x1 * 4;

@@ -92,6 +92,8 @@ void	freetnu_gfx_page_free(uint64_t pa);
  */
 uint64_t freetnu_gfx_program(void);
 int	freetnu_gfx_charge(uint64_t program, int64_t pages);
+void	freetnu_gfx_breathe(void);	/* whoever waits for the kernel goes first */
+void	freetnu_drm_breathe(void);	/* the same, asked where it is allowed */
 /* may it (a capability by Linux's number)? The kernel's own threads may. */
 int	freetnu_gfx_capable(int cap);
 void	freetnu_gfx_memory(size_t *total, size_t *free);
