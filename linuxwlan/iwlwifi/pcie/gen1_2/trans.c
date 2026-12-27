@@ -153,6 +153,12 @@ static void iwl_pcie_alloc_fw_monitor_block(struct iwl_trans *trans,
 
 void iwl_pcie_alloc_fw_monitor(struct iwl_trans *trans, u8 max_power)
 {
+#ifdef __FreeTNU__
+	/* up to 64 MiB in one piece for a recording that nobody reads; the
+	 * callers do without it as when there is no memory
+	 */
+	return;
+#endif
 	if (!max_power) {
 		/* default max_power is maximum */
 		max_power = 26;

@@ -1657,6 +1657,9 @@ irqreturn_t iwl_pcie_irq_rx_msix_handler(int irq, void *dev_id)
 	}
 
 	rxq = &trans_pcie->rxq[entry->entry];
+#ifdef __FreeTNU__
+	lx_irq_had(irq, iwl_get_closed_rb_stts(trans, rxq) != rxq->read);
+#endif
 	lock_map_acquire(&trans->sync_cmd_lockdep_map);
 	IWL_DEBUG_ISR(trans, "[%d] Got interrupt\n", entry->entry);
 
@@ -1907,6 +1910,9 @@ irqreturn_t iwl_pcie_irq_handler(int irq, void *dev_id)
 		inta = iwl_pcie_int_cause_ict(trans);
 	else
 		inta = iwl_pcie_int_cause_non_ict(trans);
+#ifdef __FreeTNU__
+	lx_irq_had(irq, inta & trans_pcie->inta_mask);
+#endif
 
 #ifdef CONFIG_IWLWIFI_DEBUG
 	if (iwl_have_debug_level(IWL_DL_ISR)) {
@@ -2248,6 +2254,9 @@ irqreturn_t iwl_pcie_isr(int irq, void *data)
 
 	if (!trans)
 		return IRQ_NONE;
+#ifdef __FreeTNU__
+	lx_irq_had(irq, 0);
+#endif
 
 	/* Disable (but don't clear!) interrupts here to avoid
 	 * back-to-back ISRs and sporadic interrupts from our NIC.
@@ -2261,6 +2270,9 @@ irqreturn_t iwl_pcie_isr(int irq, void *data)
 
 irqreturn_t iwl_pcie_msix_isr(int irq, void *data)
 {
+#ifdef __FreeTNU__
+	lx_irq_had(irq, 0);
+#endif
 	return IRQ_WAKE_THREAD;
 }
 
@@ -2292,6 +2304,9 @@ irqreturn_t iwl_pcie_irq_msix_handler(int irq, void *dev_id)
 	iwl_write32(trans, CSR_MSIX_FH_INT_CAUSES_AD, inta_fh & inta_fh_msk);
 	iwl_write32(trans, CSR_MSIX_HW_INT_CAUSES_AD, inta_hw);
 	spin_unlock_bh(&trans_pcie->irq_lock);
+#ifdef __FreeTNU__
+	lx_irq_had(irq, (inta_fh & inta_fh_msk) | inta_hw);
+#endif
 
 	trace_iwlwifi_dev_irq_msix(trans->dev, entry, true, inta_fh, inta_hw);
 

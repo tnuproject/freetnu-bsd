@@ -2008,7 +2008,14 @@ struct iwl_mod_params iwlwifi_mod_params = {
 	.bt_coex_active = true,
 	.power_level = IWL_POWER_INDEX_1,
 	.uapsd_disable = IWL_DISABLE_UAPSD_BSS | IWL_DISABLE_UAPSD_P2P_CLIENT,
+#ifdef __FreeTNU__
+	/* (nobody reads the firmware's own recordings here, and their
+	 * buffers take megabytes of memory in one piece)
+	 */
+	.enable_ini = IWL_FW_INI_PRESET_DISABLE,
+#else
 	.enable_ini = ENABLE_INI,
+#endif
 	/* the rest are 0 by default */
 };
 IWL_EXPORT_SYMBOL(iwlwifi_mod_params);

@@ -1178,6 +1178,13 @@ static inline u16 iwl_trans_get_num_rbds(struct iwl_trans *trans)
 {
 	u16 result = trans->cfg->num_rbds;
 
+#ifdef __FreeTNU__
+	/* 8192 buffers of 4 KiB are too much for a small machine; 2048 hold
+	 * what comes in 10 ms at 5 Gbit/s
+	 */
+	if (trans->mac_cfg->device_family >= IWL_DEVICE_FAMILY_AX210)
+		return min(2 * result, 2048);
+#endif
 	/*
 	 * Since AX210 family (So/Ty) the device cannot put mutliple
 	 * frames into the same buffer, so double the value for them.
