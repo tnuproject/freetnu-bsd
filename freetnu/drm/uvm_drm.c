@@ -227,6 +227,7 @@ struct aobj {
 	size_t			a_npages;
 	struct vm_page		**a_pages;
 	uint64_t		a_program;	/* its pages count for this one */
+	uint64_t		a_maker;	/* and this structure for that */
 };
 
 void
@@ -252,15 +253,28 @@ uvm_obj_destroy(struct uvm_object *uobj)
 	uobj->vmobjlock = NULL;
 }
 
-/* An anonymous object: zeroes until written. Pages come when needed. */
+/* What an object takes before it has a page. */
+static int64_t
+aobj_own_pages(size_t npages)
+{
+	return (1 + npages * sizeof(struct vm_page *) / PAGE_SIZE);
+}
+
+/*
+ * An anonymous object: zeroes until written. Pages come when needed. NULL if
+ * the program has too much already.
+ */
 struct uvm_object *
 uao_create(vsize_t size, int flags)
 {
+	uint64_t program = freetnu_gfx_program();
 	struct aobj *a;
 
+	if (!freetnu_gfx_charge(program, aobj_own_pages(atop(round_page(size)))))
+		return (NULL);
 	a = malloc(sizeof(*a), M_DRM, M_WAITOK | M_ZERO);
 	a->a_npages = atop(round_page(size));
-	a->a_program = freetnu_gfx_program();
+	a->a_program = a->a_maker = program;
 	a->a_pages = mallocarray(MAX(a->a_npages, 1), sizeof(struct vm_page *),
 	    M_DRM, M_WAITOK | M_ZERO);
 	uvm_obj_init(&a->a_obj, &aobj_ops, 1);
@@ -317,6 +331,7 @@ uao_detach(struct uvm_object *uobj)
 		if (a->a_pages[i] != NULL)
 			a->a_pages[i]->wire_count = 0;
 	aobj_free_range(a, 0, a->a_npages);
+	freetnu_gfx_charge(a->a_maker, -aobj_own_pages(a->a_npages));
 	free(a->a_pages, M_DRM,
 	    MAX(a->a_npages, 1) * sizeof(struct vm_page *));
 	uvm_obj_destroy(uobj);

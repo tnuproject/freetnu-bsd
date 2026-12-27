@@ -318,6 +318,10 @@ static void ttm_bo_release(struct kref *kref)
 	}
 
 	atomic_dec(&ttm_glob.bo_count);
+#ifdef __FreeTNU__
+	if (bo->charged)
+		freetnu_gfx_charge(bo->program, -1);
+#endif
 	bo->destroy(bo);
 }
 
@@ -952,6 +956,15 @@ int ttm_bo_init_reserved(struct ttm_device *bdev, struct ttm_buffer_object *bo,
 	else
 		bo->base.resv = &bo->base._resv;
 	atomic_inc(&ttm_glob.bo_count);
+
+#ifdef __FreeTNU__
+	/* (the structures of a buffer without pages count as one) */
+	bo->charged = freetnu_gfx_charge(bo->program, 1);
+	if (!bo->charged) {
+		ret = -ENOMEM;
+		goto err_put;
+	}
+#endif
 
 	/*
 	 * For ttm_bo_type_device buffers, allocate

@@ -142,6 +142,7 @@ struct ttm_buffer_object {
 	bool in_programs;
 	/** @program: who made it (freetnu_gfx_program()) */
 	uint64_t program;
+	bool charged;
 #endif
 };
 

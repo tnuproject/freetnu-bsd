@@ -524,6 +524,15 @@ int drm_mode_getproperty_ioctl(struct drm_device *dev,
 	return 0;
 }
 
+#ifdef __FreeTNU__
+#include "../../../freetnu/drm/gfx.h"
+
+static int64_t blob_pages(size_t length)
+{
+	return 1 + length / PAGE_SIZE;
+}
+#endif
+
 static void drm_property_free_blob(struct kref *kref)
 {
 	struct drm_property_blob *blob =
@@ -535,6 +544,9 @@ static void drm_property_free_blob(struct kref *kref)
 
 	drm_mode_object_unregister(blob->dev, &blob->base);
 
+#ifdef __FreeTNU__
+	freetnu_gfx_charge(blob->program, -blob_pages(blob->length));
+#endif
 	kvfree(blob);
 }
 
@@ -561,8 +573,20 @@ drm_property_create_blob(struct drm_device *dev, size_t length,
 
 	if (!length || length > INT_MAX - sizeof(struct drm_property_blob))
 		return ERR_PTR(-EINVAL);
+#ifdef __FreeTNU__
+	uint64_t program = freetnu_gfx_program();
+
+	if (!freetnu_gfx_charge(program, blob_pages(length)))
+		return ERR_PTR(-ENOMEM);
+#endif
 
 	blob = kvzalloc(sizeof(struct drm_property_blob) + length, GFP_KERNEL_ACCOUNT);
+#ifdef __FreeTNU__
+	if (!blob)
+		freetnu_gfx_charge(program, -blob_pages(length));
+	else
+		blob->program = program;
+#endif
 	if (!blob)
 		return ERR_PTR(-ENOMEM);
 
@@ -579,6 +603,9 @@ drm_property_create_blob(struct drm_device *dev, size_t length,
 	ret = __drm_mode_object_add(dev, &blob->base, DRM_MODE_OBJECT_BLOB,
 				    true, drm_property_free_blob);
 	if (ret) {
+#ifdef __FreeTNU__
+		freetnu_gfx_charge(program, -blob_pages(length));
+#endif
 		kvfree(blob);
 		return ERR_PTR(-EINVAL);
 	}

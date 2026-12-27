@@ -337,6 +337,10 @@ int drm_gem_object_init(struct drm_device *dev,
 	}
 	
 	obj->uao = uao_create(size, 0);
+#ifdef __FreeTNU__
+	if (obj->uao == NULL)
+		return -ENOMEM;
+#endif
 	uvm_obj_init(&obj->uobj, &drm_pgops, 1);
 	
 	return 0;
