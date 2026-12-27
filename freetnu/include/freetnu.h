@@ -64,6 +64,8 @@ void	freetnu_kthread_spawn(void (*)(void *), void *, const char *name);
 void	freetnu_kthread_exit(void) __dead;
 /* fn(arg), and back here (not 0) if it panics or faults: src/guard.rs */
 int	freetnu_guard(void (*)(void *), void *, const char *name);
+/* sd.c is waiting for a command of its: the driver has to look for the answer itself, nothing may sleep */
+extern int freetnu_sd_polls;
 int	freetnu_guard_attach(void (*)(struct device *, struct device *, void *),
 	    struct device *, struct device *, void *, const char *name);
 

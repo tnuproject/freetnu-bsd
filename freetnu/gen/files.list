@@ -52,6 +52,8 @@ dev/ic/malo.c
 dev/ic/bwi.c
 dev/ic/qwx.c
 dev/ic/qwz.c
+dev/sdmmc/sdhc.c
+dev/ic/rtsx.c
 dev/ic/ufshci.c
 kern/kern_intrmap.c
 net/if_ethersubr.c
@@ -218,6 +220,8 @@ dev/pci/if_vic.c
 dev/pci/if_vmx.c
 dev/pci/vmwpvs.c
 dev/pci/if_lii.c
+dev/pci/sdhc_pci.c
+dev/pci/rtsx_pci.c
 dev/pci/if_bwfm_pci.c
 dev/pci/if_bnxt.c
 dev/pci/if_mcx.c
@@ -332,3 +336,8 @@ lib/libkern/timingsafe_bcmp.c
 scsi/scsi_base.c
 scsi/scsi_ioctl.c
 scsi/scsiconf.c
+dev/sdmmc/sdmmc.c
+dev/sdmmc/sdmmc_cis.c
+dev/sdmmc/sdmmc_io.c
+dev/sdmmc/sdmmc_mem.c
+dev/sdmmc/sdmmc_scsi.c

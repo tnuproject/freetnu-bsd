@@ -20,6 +20,18 @@
 #define SD_FLAGS	(SCSI_POLL | SCSI_NOSLEEP)
 #define SD_MAXXFER	MAXPHYS
 
+int	freetnu_sd_polls;
+
+/* no driver may count on being the one of the root disk (sdmmc.c asks) */
+struct device	*rootdv;
+
+void
+minphys(struct buf *bp)
+{
+	if (bp->b_bcount > MAXPHYS)
+		bp->b_bcount = MAXPHYS;
+}
+
 struct freetnu_sd {
 	struct device		 sc_dev;
 	struct scsi_link	*sc_link;
@@ -204,7 +216,9 @@ freetnu_sd_rw(struct freetnu_sd *sc, int write, uint64_t lba, uint32_t count,
 	xs->data = buf;
 	xs->datalen = count * sc->sc_secsize;
 	xs->timeout = 60000;
+	freetnu_sd_polls++;
 	error = scsi_xs_sync(xs);
+	freetnu_sd_polls--;
 	if (error == 0 && xs->resid != 0)
 		error = EIO;
 	if (error != 0)
@@ -235,7 +249,9 @@ freetnu_sd_flush(struct freetnu_sd *sc)
 	cmd->opcode = SYNCHRONIZE_CACHE;
 	xs->cmdlen = sizeof(*cmd);
 	xs->timeout = 100000;
+	freetnu_sd_polls++;
 	error = scsi_xs_sync(xs);
+	freetnu_sd_polls--;
 	scsi_xs_put(xs);
 	return (error);
 }

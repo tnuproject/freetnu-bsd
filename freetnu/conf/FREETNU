@@ -23,6 +23,8 @@ nofile		dev/usb/ucom.c
 # SCSI: disks go to FreeTNU's block layer (freetnu/sd.c)
 files		scsi/files.scsi
 nofile		scsi/sd.c
+# SD cards
+files		dev/sdmmc/files.sdmmc
 
 mainbus0	at root
 pci*		at mainbus0
@@ -92,6 +94,11 @@ ufshci*		at pci?		# UFS Host Controller Interface
 siop*		at pci?		# Symbios/NCR 53C8xx
 ahc*		at pci?		# Adaptec 2940 and other aic7xxx
 ahd*		at pci?		# Adaptec 29320 and other aic79xx
+
+rtsx*		at pci?		# Realtek SD Card Reader
+sdhc*		at pci?		# SD Host Controller (only with `bsdmmc`, for tests: Rust has one)
+sdmmc*		at rtsx?	# SD/MMC bus
+sdmmc*		at sdhc?
 
 scsibus*	at scsi?
 sd*		at scsibus?	# SCSI disks
