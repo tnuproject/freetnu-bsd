@@ -48,6 +48,9 @@
 
 #include "ttm_module.h"
 #include "ttm_bo_internal.h"
+#ifdef __FreeTNU__
+#include "../../../../freetnu/drm/gfx.h"
+#endif
 
 static void ttm_bo_mem_space_debug(struct ttm_buffer_object *bo,
 					struct ttm_placement *placement)
@@ -940,6 +943,10 @@ int ttm_bo_init_reserved(struct ttm_device *bdev, struct ttm_buffer_object *bo,
 	bo->pin_count = 0;
 	bo->sg = sg;
 	bo->bulk_move = NULL;
+#ifdef __FreeTNU__
+	bo->in_programs = false;
+	bo->program = freetnu_gfx_program();
+#endif
 	if (resv)
 		bo->base.resv = resv;
 	else
@@ -1047,25 +1054,14 @@ EXPORT_SYMBOL(ttm_bo_init_validate);
  *
  * @bo: tear down the virtual mappings for this BO
  */
-#ifdef __FreeTNU__
-/* What drm_vma_node_unmap() does in Linux: the pages only. */
-void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *);
-
 void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
-{
-	freetnu_ttm_bo_unmap_pages(bo);
-	ttm_mem_io_free(bo->bdev, bo->resource);
-}
-
-void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *bo)
-#else
-void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
-#endif
 {
 	struct ttm_device *bdev = bo->bdev;
 
-#ifdef __linux__
+#if defined(__linux__)
 	drm_vma_node_unmap(&bo->base.vma_node, bdev->dev_mapping);
+#elif defined(__FreeTNU__)
+	freetnu_ttm_bo_unmap_pages(bo);
 #else
 	if (drm_mm_node_allocated(&bo->base.vma_node.vm_node)) {
 		struct vm_page *pg;
@@ -1091,9 +1087,7 @@ void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo)
 		}
 	}
 #endif
-#ifndef __FreeTNU__
 	ttm_mem_io_free(bdev, bo->resource);
-#endif
 }
 EXPORT_SYMBOL(ttm_bo_unmap_virtual);
 

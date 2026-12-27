@@ -39,6 +39,9 @@
 
 #include <drm/drm_drv.h>
 #include <drm/drm_managed.h>
+#ifdef __FreeTNU__
+#include "../../../../freetnu/drm/gfx.h"
+#endif
 
 #ifdef __linux__
 
@@ -511,9 +514,11 @@ vm_fault_t ttm_bo_vm_fault_reserved(struct uvm_faultinfo *ufi,
 		return VM_FAULT_SIGBUS;
 
 	page_offset = ((address - ufi->entry->start) >> PAGE_SHIFT) +
-	    drm_vma_node_start(&bo->base.vma_node) - (ufi->entry->offset >> PAGE_SHIFT);
+	    (ufi->entry->offset >> PAGE_SHIFT) - drm_vma_node_start(&bo->base.vma_node);
 	page_last = ((ufi->entry->end - ufi->entry->start) >> PAGE_SHIFT) +
-	    drm_vma_node_start(&bo->base.vma_node) - (ufi->entry->offset >> PAGE_SHIFT);
+	    (ufi->entry->offset >> PAGE_SHIFT) - drm_vma_node_start(&bo->base.vma_node);
+	/* what is entered ahead ends with the buffer, whatever was mapped */
+	page_last = min(page_last, (unsigned long)PFN_UP(bo->base.size));
 
 	if (unlikely(page_offset >= PFN_UP(bo->base.size)))
 		return VM_FAULT_SIGBUS;
@@ -545,6 +550,9 @@ vm_fault_t ttm_bo_vm_fault_reserved(struct uvm_faultinfo *ufi,
 					     fault_page_size, prot);
 #endif
 
+#ifdef __FreeTNU__
+	bo->in_programs = true;
+#endif
 	/*
 	 * Speculatively prefault a number of pages. Only error on
 	 * first page.
@@ -844,6 +852,39 @@ int ttm_bo_mmap_obj(struct ttm_buffer_object *bo)
 }
 #endif /* !__linux__ */
 #ifdef __FreeTNU__
+/*
+ * What drm_vma_node_unmap() does in Linux: take the pages out of all
+ * programs. A buffer in video memory may lie there in pieces, so every page
+ * is looked up as in the fault that entered it. (Before the buffer moves:
+ * afterwards nobody knows where it was.)
+ */
+void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *bo)
+{
+	struct ttm_device *bdev = bo->bdev;
+	bool io = bo->resource && bo->resource->bus.is_iomem;
+	uint64_t pa[64];
+	pgoff_t i, pages;
+	size_t n = 0;
+
+	if (!bo->in_programs)
+		return;
+	bo->in_programs = false;
+	pages = io ? PFN_UP(bo->base.size) : bo->ttm ? bo->ttm->num_pages : 0;
+	for (i = 0; i < pages; i++) {
+		if (io)
+			pa[n++] = bus_space_mmap(bdev->memt, (bus_addr_t)
+			    ttm_bo_io_mem_pfn(bo, i) << PAGE_SHIFT, 0, 0, 0);
+		else if (bo->ttm->pages[i])
+			pa[n++] = VM_PAGE_TO_PHYS(bo->ttm->pages[i]);
+		if (n == nitems(pa)) {
+			freetnu_gfx_user_revoke(pa, n);
+			n = 0;
+		}
+	}
+	if (n > 0)
+		freetnu_gfx_user_revoke(pa, n);
+}
+
 /* the two functions left out above that the drivers of Linux need (xe, nouveau) */
 static int ttm_bo_vm_access_kmap(struct ttm_buffer_object *bo,
 				 unsigned long offset,

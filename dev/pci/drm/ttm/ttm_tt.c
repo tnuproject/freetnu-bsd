@@ -46,6 +46,9 @@
 #include <drm/ttm/ttm_tt.h>
 
 #include "ttm_module.h"
+#ifdef __FreeTNU__
+#include "../../../../freetnu/drm/gfx.h"
+#endif
 
 static unsigned long ttm_pages_limit;
 
@@ -101,6 +104,9 @@ int ttm_tt_create(struct ttm_buffer_object *bo, bool zero_alloc)
 	bo->ttm = bdev->funcs->ttm_tt_create(bo, page_flags);
 	if (unlikely(bo->ttm == NULL))
 		return -ENOMEM;
+#ifdef __FreeTNU__
+	bo->ttm->program = bo->program;
+#endif
 
 	WARN_ON(bo->ttm->page_flags & TTM_TT_FLAG_EXTERNAL_MAPPABLE &&
 		!(bo->ttm->page_flags & TTM_TT_FLAG_EXTERNAL));
@@ -375,6 +381,9 @@ int ttm_tt_swapout(struct ttm_device *bdev, struct ttm_tt *ttm,
 		pr_err("Failed allocating swap storage\n");
 		return -ENOMEM;
 	}
+#ifdef __FreeTNU__
+	freetnu_uao_charge_to(swap_storage, ttm->program);
+#endif
 
 	struct pglist plist;
 	TAILQ_INIT(&plist);
@@ -432,6 +441,10 @@ int ttm_tt_populate(struct ttm_device *bdev,
 		return 0;
 
 	if (!(ttm->page_flags & TTM_TT_FLAG_EXTERNAL)) {
+#ifdef __FreeTNU__
+		if (!freetnu_gfx_charge(ttm->program, ttm->num_pages))
+			return -ENOMEM;
+#endif
 		atomic_long_add(ttm->num_pages, &ttm_pages_allocated);
 		if (bdev->pool.use_dma32)
 			atomic_long_add(ttm->num_pages,
@@ -470,6 +483,9 @@ int ttm_tt_populate(struct ttm_device *bdev,
 
 error:
 	if (!(ttm->page_flags & TTM_TT_FLAG_EXTERNAL)) {
+#ifdef __FreeTNU__
+		freetnu_gfx_charge(ttm->program, -(int64_t)ttm->num_pages);
+#endif
 		atomic_long_sub(ttm->num_pages, &ttm_pages_allocated);
 		if (bdev->pool.use_dma32)
 			atomic_long_sub(ttm->num_pages,
@@ -493,6 +509,9 @@ void ttm_tt_unpopulate(struct ttm_device *bdev, struct ttm_tt *ttm)
 		ttm_pool_free(&bdev->pool, ttm);
 
 	if (!(ttm->page_flags & TTM_TT_FLAG_EXTERNAL)) {
+#ifdef __FreeTNU__
+		freetnu_gfx_charge(ttm->program, -(int64_t)ttm->num_pages);
+#endif
 		atomic_long_sub(ttm->num_pages, &ttm_pages_allocated);
 		if (bdev->pool.use_dma32)
 			atomic_long_sub(ttm->num_pages,

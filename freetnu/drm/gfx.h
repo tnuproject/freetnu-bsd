@@ -46,6 +46,8 @@ struct freetnu_gfx_ops {
 	void	*(*file_mmap)(void *fp, int prot, uint64_t *off, uint64_t len);
 	const char *(*file_label)(void *fp);
 	void	(*vt)(int what);
+	int	(*master)(int minor);
+	const void *(*events)(int minor);	/* what freetnu_gfx_tell gets */
 };
 
 /* ---- what the kernel does for this image ---- */
@@ -71,7 +73,8 @@ void	freetnu_gpu_unbound(int bus, int dev, int func);
 #define FREETNU_UC	2
 int	freetnu_gfx_user_enter(const void *space, uint64_t va, uint64_t pa,
 	    int prot, int cache);
-void	freetnu_gfx_user_revoke(uint64_t pa);
+/* take these pages out of all programs */
+void	freetnu_gfx_user_revoke(const uint64_t *pa, size_t n);
 /* the program that runs, for a driver's thread to write to later */
 void	*freetnu_gfx_space_get(void);
 void	freetnu_gfx_space_put(void *space);
@@ -80,6 +83,17 @@ int	freetnu_gfx_in_program(void);
 uint64_t freetnu_gfx_user_map(void *uobj, uint64_t off, uint64_t len,
 	    int prot, int wc);
 void	freetnu_gfx_page_free(uint64_t pa);
+
+/*
+ * The program that makes the request, as a number no other program gets; 0 in
+ * a thread of the kernel. Pages of a buffer count for the program that made
+ * it, wherever they are mapped: charge() is told how many came or went, and
+ * answers 0 when it is too much for one program.
+ */
+uint64_t freetnu_gfx_program(void);
+int	freetnu_gfx_charge(uint64_t program, int64_t pages);
+/* may it (a capability by Linux's number)? The kernel's own threads may. */
+int	freetnu_gfx_capable(int cap);
 void	freetnu_gfx_memory(size_t *total, size_t *free);
 void	freetnu_gfx_page_fill(void (*)(uint64_t va));
 
@@ -91,7 +105,8 @@ int	freetnu_gfx_fd_reserve(void);
 void	freetnu_gfx_fd_set(int fd, void *fp, int cloexec);
 void	freetnu_gfx_fd_unset(int fd);
 void	*freetnu_gfx_fd_get(int fd);
-void	freetnu_gfx_poll_event(void);
+/* something came for who waits for this open file (see `events' below) */
+void	freetnu_gfx_tell(const void *);
 
 const uint8_t *freetnu_gfx_acpi_table(int n);
 int	freetnu_backlight_get(int *max, int *cur);
@@ -107,6 +122,10 @@ int64_t	freetnu_file_size(void *);
 void	*freetnu_file_mmap(void *, int, uint64_t *, uint64_t);
 const char *freetnu_file_label(void *);
 void	freetnu_file_rele(void *);
+
+/* ---- for TTM ---- */
+struct uvm_object;
+void	freetnu_uao_charge_to(struct uvm_object *, uint64_t program);
 
 /* ---- for the driver images ---- */
 struct cfattach;

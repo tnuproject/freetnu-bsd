@@ -38,6 +38,9 @@
 #include <drm/drm_print.h>
 
 #include "drm_internal.h"
+#ifdef __FreeTNU__
+#include "../../../freetnu/drm/gfx.h"
+#endif
 
 /**
  * DOC: master and authentication
@@ -68,6 +71,9 @@ static bool drm_is_current_master_locked(struct drm_file *fpriv)
 
 #ifdef notyet
 	return fpriv->is_master && drm_lease_owner(fpriv->master) == fpriv->minor->dev->master;
+#elif defined(__FreeTNU__)
+	/* (it may have dropped it since; there are no leases) */
+	return fpriv->is_master && fpriv->master == fpriv->minor->dev->master;
 #else
 	return (fpriv->is_master ==1);
 #endif
@@ -239,6 +245,10 @@ drm_master_check_perm(struct drm_device *dev, struct drm_file *file_priv)
 #ifdef __linux__
 	if (file_priv->was_master &&
 	    rcu_access_pointer(file_priv->pid) == task_tgid(current))
+		return 0;
+#elif defined(__FreeTNU__)
+	if (file_priv->was_master && file_priv->opener != 0 &&
+	    file_priv->opener == freetnu_gfx_program())
 		return 0;
 #endif
 

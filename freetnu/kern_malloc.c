@@ -49,10 +49,15 @@ malloc(size_t size, int type, int flags)
 	while ((h = freetnu_alloc(size + sizeof(*h), 16)) == NULL) {
 		if (flags & (M_NOWAIT | M_CANFAIL))
 			return (NULL);
-		/* M_WAITOK: memory may come back; give up after a second */
-		if (cold || !freetnu_can_sleep() || ++tries > 100)
+		/*
+		 * M_WAITOK: the largest program ends if nothing else helps,
+		 * and its memory comes back; give up after ten seconds
+		 */
+		if (cold || !freetnu_can_sleep() || ++tries > 1000)
 			panic("malloc: out of memory (%zu bytes, type %d)",
 			    size, type);
+		if (tries % 50 == 5)
+			freetnu_out_of_memory();
 		tsleep_nsec(&nowake, PVM, "malloc", MSEC_TO_NSEC(10));
 	}
 	h->mh_size = size;

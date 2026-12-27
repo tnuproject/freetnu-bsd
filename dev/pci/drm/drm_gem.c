@@ -1581,6 +1581,10 @@ drm_gem_mmap(struct file *filp, vm_prot_t accessprot, voff_t off,
 
 	drm_gem_object_put(obj);
 
+	/* refused: then there is no reference for the mapping either */
+	if (ret)
+		return NULL;
+
 	return &obj->uobj;
 }
 
