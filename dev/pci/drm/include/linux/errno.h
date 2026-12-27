@@ -16,11 +16,13 @@
 #define EMULTIHOP	EIPSEC
 #define EBADSLT		EINVAL
 #define ENOKEY		ENOENT
-#define ERFKILL		ENXIO		/* the radio is switched off */
 #define EPROBE_DEFER	EAGAIN
 #define ENOLINK		EIO
 #define EREMCHG		EPROTO
 #define EBADRQC		EINVAL
+#ifdef __FreeTNU__
+#define ERFKILL		ENXIO		/* the radio is switched off */
 #define EBADE		EINVAL
+#endif
 
 #endif
