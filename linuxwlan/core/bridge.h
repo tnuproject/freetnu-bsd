@@ -122,6 +122,7 @@ int	 lxm_watches(struct lxm *);	/* the driver tells when the access point is gon
 /* mac.c -> net.c */
 struct lxn *lxn_attach(struct lxm *, struct device *, const struct lx_caps *);
 void	 lxn_detach(struct lxn *);
+void	 lxn_park(struct lxn *);	/* it waits for its card, which lxn_attach() brings back */
 void	*lxn_rx_buffer(size_t, uint8_t **);
 void	 lxn_rx(struct lxn *, void *, const struct lx_rx *);
 void	 lxn_scan_done(struct lxn *);

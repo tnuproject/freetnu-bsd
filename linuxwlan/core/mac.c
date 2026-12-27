@@ -2366,7 +2366,10 @@ linuxkpi_ieee80211_unregister_hw(struct ieee80211_hw *hw)
 	struct lxn *n = m->net;
 
 	if (n != NULL) {
-		lxn_detach(n);		/* which stops it */
+		if (lx_starts_anew)
+			lxn_park(n);
+		else
+			lxn_detach(n);	/* which stops it */
 		m->net = NULL;
 	}
 	m->dead = 1;

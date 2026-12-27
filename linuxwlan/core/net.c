@@ -86,7 +86,8 @@ struct lxn {
 	uint16_t		 tx_ask, tx_run, tx_off, tx_asked;
 	time_t			 tx_not_before[8];
 
-	struct task		 update_task, event_task, again_task;
+	struct task		 update_task, event_task, again_task, back_task;
+	struct timeout		 back;
 	int			 events;
 	struct timeout		 watch;
 	time_t			 heard;
@@ -1104,6 +1105,21 @@ again_run(void *a)
 	rw_exit(&n->lock);
 }
 
+/* The card is here again: as it was before. */
+static void
+back_run(void *a)
+{
+	struct lxn *n = a;
+	struct ifnet *ifp = &n->ic.ic_if;
+
+	rw_enter_write(&n->lock);
+	if (!n->gone && (ifp->if_flags & (IFF_UP | IFF_RUNNING)) == IFF_UP && lxn_init(n) != 0)
+		printf("%s: it does not work any more\n", ifp->if_xname);
+	rw_exit_write(&n->lock);
+}
+
+static void back_soon(void *a) { struct lxn *n = a; if (!n->gone) task_add(n->tq, &n->back_task); }
+
 static int
 lxn_ioctl(struct ifnet *ifp, u_long cmd, caddr_t data)
 {
@@ -1197,13 +1213,69 @@ channels(struct lxn *n)
 	}
 }
 
+/*
+ * A driver starts its card anew (lx_pci_again()). The interface stays, with
+ * its addresses and with the network it is to join, and waits without a card.
+ */
+void
+lxn_park(struct lxn *n)
+{
+	n->generation++;
+	rw_enter_write(&n->lock);
+	n->gone = 1;
+	lxn_stop(n);
+	n->closing = 1;
+	rw_exit_write(&n->lock);
+	timeout_del(&n->back);
+	timeout_del(&n->scan_later);
+	taskq_barrier(n->tq);
+	n->ic.ic_if.if_softc = NULL;
+	n->m = NULL;
+	n->dev = NULL;
+}
+
+static struct lxn *
+take_back(struct lxm *m, struct device *dev, const struct lx_caps *c)
+{
+	struct lxn *n;
+
+	LIST_FOREACH(n, &all, link)
+		if (n->m == NULL && IEEE80211_ADDR_EQ(n->caps.addr, c->addr) && strcmp(n->ic.ic_if.if_xname, dev->dv_xname) == 0)
+			break;
+	if (n == NULL)
+		return (NULL);
+	rw_enter_write(&n->lock);
+	n->m = m;
+	n->dev = dev;
+	n->caps = *c;
+	n->ic.ic_if.if_softc = dev;
+	n->gone = 0;
+	rw_exit_write(&n->lock);
+	timeout_add_msec(&n->back, 100);	/* (the driver comes to its end first) */
+	return (n);
+}
+
+/* No driver has taken the card of those that wait. */
+void
+lxn_park_end(void)
+{
+	struct lxn *n, *next;
+
+	LIST_FOREACH_SAFE(n, &all, link, next)
+		if (n->m == NULL)
+			lxn_detach(n);
+}
+
 struct lxn *
 lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 {
-	struct lxn *n = malloc(sizeof(*n), M_DEVBUF, M_NOWAIT | M_ZERO);
+	struct lxn *n = take_back(m, dev, c);
 	struct ieee80211com *ic;
 	struct ifnet *ifp;
 
+	if (n != NULL)
+		return (n);
+	n = malloc(sizeof(*n), M_DEVBUF, M_NOWAIT | M_ZERO);
 	if (n == NULL)
 		return (NULL);
 	n->tq = taskq_create("lxwlan", 1, IPL_NET, 0);
@@ -1225,6 +1297,8 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	task_set(&n->update_task, update_run, n);
 	task_set(&n->event_task, event_run, n);
 	task_set(&n->again_task, again_run, n);
+	task_set(&n->back_task, back_run, n);
+	timeout_set(&n->back, back_soon, n);
 	timeout_set(&n->scan_later, scan_again, n);
 	timeout_set(&n->watch, watch, n);
 
@@ -1308,6 +1382,7 @@ lxn_detach(struct lxn *n)
 	rw_exit_write(&n->lock);
 	timeout_del(&n->watch);
 	timeout_del(&n->scan_later);
+	timeout_del(&n->back);
 	taskq_destroy(n->tq);
 	ieee80211_ifdetach(ifp);
 	if_detach(ifp);

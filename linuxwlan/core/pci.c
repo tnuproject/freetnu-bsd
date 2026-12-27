@@ -205,20 +205,27 @@ lx_pci_start(void)
  * and looking for new ones) gets it once more from the beginning. Called
  * from a work of the driver, which must not be waited for by its remove().
  */
+int lx_starts_anew;
+
 int
 lx_pci_again(struct device *d)
 {
-	int i;
+	int i, e;
 
 	for (i = 0; i < LX_CARDS && (cards[i] == NULL || &cards[i]->dev != d); i++)
 		;
 	if (i == LX_CARDS)
 		return (-ENODEV);
-	if (config_detach(d, DETACH_FORCE) != 0)
+	lx_starts_anew = 1;
+	e = config_detach(d, DETACH_FORCE);
+	lx_starts_anew = 0;
+	if (e != 0)
 		return (-EBUSY);
 	/* (`d' is gone: nothing may be said about it by who called) */
-	if (freetnu_pci_probe_class(PCI_CLASS_NETWORK) <= 0)
+	if (freetnu_pci_probe_class(PCI_CLASS_NETWORK) <= 0) {
 		printf("%s: the card does not come back\n", lx_family);
+		lxn_park_end();
+	}
 	return (0);
 }
 
