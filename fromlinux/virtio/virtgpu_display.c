@@ -321,6 +321,17 @@ virtio_gpu_user_framebuffer_create(struct drm_device *dev,
 	if (!obj)
 		return ERR_PTR(-EINVAL);
 
+#ifdef __FreeTNU__
+	/* (the size of one that only the host draws in is the host's) */
+	if (gem_to_virtio_gpu_obj(obj)->dumb &&
+	    (mode_cmd->height == 0 || mode_cmd->pitches[0] < info->cpp[0] ||
+	     (u64)(mode_cmd->height - 1) * mode_cmd->pitches[0] +
+	     (u64)mode_cmd->width * info->cpp[0] + mode_cmd->offsets[0] >
+	     obj->size)) {
+		drm_gem_object_put(obj);
+		return ERR_PTR(-EINVAL);
+	}
+#endif
 	virtio_gpu_fb = kzalloc(sizeof(*virtio_gpu_fb), GFP_KERNEL);
 	if (virtio_gpu_fb == NULL) {
 		drm_gem_object_put(obj);
@@ -358,6 +369,8 @@ static void virtio_gpu_pace(struct virtio_gpu_device *vgdev,
 	uint64_t now;
 	int i, hz;
 
+	if (state->legacy_cursor_update)
+		return;
 	wait_event_timeout(vgdev->resp_wq, vgdev->flushes < 2 ||
 			   vgdev->vqs_released, HZ / 2);
 	for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
@@ -371,7 +384,8 @@ static void virtio_gpu_pace(struct virtio_gpu_device *vgdev,
 		now = freetnu_uptime_us();
 		if (output->next_flip > now + 1000 &&
 		    output->next_flip < now + 100000)
-			drm_msleep((output->next_flip - now) / 1000);
+			usleep_range(output->next_flip - now,
+				     output->next_flip - now + 1000);
 		output->next_flip = max(now, output->next_flip) + 1000000 / hz;
 		if (output->next_flip > now + 100000)
 			output->next_flip = now;

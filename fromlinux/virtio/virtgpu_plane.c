@@ -585,7 +585,58 @@ static const struct drm_plane_helper_funcs virtio_gpu_primary_helper_funcs = {
 #endif
 };
 
+#ifdef __FreeTNU__
+/*
+ * The pointer moves at once, whatever picture is on its way: a move is one
+ * small command in a queue of its own.
+ */
+static int virtio_gpu_cursor_async_check(struct drm_plane *plane,
+					 struct drm_atomic_state *state,
+					 bool flip)
+{
+	struct drm_plane_state *new_state =
+		drm_atomic_get_new_plane_state(state, plane);
+
+	if (!plane->state->fb || new_state->fb != plane->state->fb ||
+	    new_state->hotspot_x != plane->state->hotspot_x ||
+	    new_state->hotspot_y != plane->state->hotspot_y)
+		return -EINVAL;
+	return 0;
+}
+
+static void virtio_gpu_cursor_async_update(struct drm_plane *plane,
+					   struct drm_atomic_state *state)
+{
+	struct drm_plane_state *new_state =
+		drm_atomic_get_new_plane_state(state, plane);
+	struct virtio_gpu_device *vgdev = plane->dev->dev_private;
+	struct virtio_gpu_output *output =
+		drm_crtc_to_virtio_gpu_output(plane->state->crtc);
+
+	plane->state->crtc_x = new_state->crtc_x;
+	plane->state->crtc_y = new_state->crtc_y;
+	plane->state->crtc_w = new_state->crtc_w;
+	plane->state->crtc_h = new_state->crtc_h;
+	plane->state->src_x = new_state->src_x;
+	plane->state->src_y = new_state->src_y;
+	plane->state->src_w = new_state->src_w;
+	plane->state->src_h = new_state->src_h;
+	plane->state->src = new_state->src;
+	plane->state->dst = new_state->dst;
+	plane->state->visible = new_state->visible;
+
+	output->cursor.hdr.type = cpu_to_le32(VIRTIO_GPU_CMD_MOVE_CURSOR);
+	output->cursor.pos.x = cpu_to_le32(plane->state->crtc_x);
+	output->cursor.pos.y = cpu_to_le32(plane->state->crtc_y);
+	virtio_gpu_cursor_ping(vgdev, output);
+}
+
 static const struct drm_plane_helper_funcs virtio_gpu_cursor_helper_funcs = {
+	.atomic_async_check	= virtio_gpu_cursor_async_check,
+	.atomic_async_update	= virtio_gpu_cursor_async_update,
+#else
+static const struct drm_plane_helper_funcs virtio_gpu_cursor_helper_funcs = {
+#endif
 	.prepare_fb		= virtio_gpu_plane_prepare_fb,
 	.cleanup_fb		= virtio_gpu_plane_cleanup_fb,
 	.atomic_check		= virtio_gpu_plane_atomic_check,

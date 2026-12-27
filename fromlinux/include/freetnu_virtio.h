@@ -21,6 +21,7 @@
 #include <xen/xen.h>
 #include <drm/drm_file.h>
 #include <drm/drm_prime.h>
+#include <drm/drm_print.h>
 
 #define xen_domain()		false
 
@@ -79,8 +80,19 @@ dma_fence_match_context(struct dma_fence *fence, u64 context)
 	return true;
 }
 
-#ifndef DRM_ERROR_RATELIMITED
-#define DRM_ERROR_RATELIMITED(fmt...)	DRM_ERROR(fmt)
-#endif
+/* what a program can cause does not fill the kernel's log */
+#undef DRM_ERROR_RATELIMITED
+#define DRM_ERROR_RATELIMITED(fmt...) do {				\
+	static uint64_t since;						\
+	static int said;						\
+	uint64_t now_us = freetnu_uptime_us();				\
+									\
+	if (now_us - since > 10 * 1000000) {				\
+		since = now_us;						\
+		said = 0;						\
+	}								\
+	if (said++ < 5)							\
+		DRM_ERROR(fmt);						\
+} while (0)
 
 #endif
