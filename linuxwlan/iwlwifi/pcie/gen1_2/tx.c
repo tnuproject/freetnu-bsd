@@ -2520,6 +2520,9 @@ void iwl_pcie_freeze_txq_timer(struct iwl_trans *trans,
 			goto next_queue;
 
 		if (freeze) {
+#ifdef __FreeTNU__
+#define expires to_time
+#endif
 			if (unlikely(time_after(now,
 						txq->stuck_timer.expires))) {
 				/*

@@ -2186,6 +2186,16 @@ static void iwl_trans_pcie_removal_wk(struct work_struct *wk)
 	struct iwl_trans_pcie_removal *removal =
 		container_of(wk, struct iwl_trans_pcie_removal, work);
 	struct pci_dev *pdev = removal->pdev;
+#ifdef __FreeTNU__
+	/* the card once more from the beginning; what Bluetooth has is left alone */
+	if (removal->mode >= IWL_RESET_MODE_FUNC_RESET)
+		iwl_trans_pcie_call_reset(pdev);
+	if (removal->mode >= IWL_RESET_MODE_RESCAN && lx_pci_again(&pdev->dev) != 0)
+		dev_err(&pdev->dev, "it cannot be started again\n");
+	kfree(removal);
+	return;
+}
+#else
 	static char *prop[] = {"EVENT=INACCESSIBLE", NULL};
 	struct pci_bus *bus;
 
@@ -2267,6 +2277,7 @@ out:
 	kfree(removal);
 	module_put(THIS_MODULE);
 }
+#endif
 
 void iwl_trans_pcie_reset(struct iwl_trans *trans, enum iwl_reset_mode mode)
 {
