@@ -1194,7 +1194,7 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	if (c->mfp)
 		ic->ic_caps |= IEEE80211_C_MFP;
 	if (c->ampdu)
-		ic->ic_caps |= IEEE80211_C_TX_AMPDU;
+		ic->ic_caps |= IEEE80211_C_TX_AMPDU | IEEE80211_C_ADDBA_DRIVER;	/* (lxn_ba_wanted(); an agreement that net80211 makes by itself is one the card knows nothing of) */
 	if (c->ht != 0) {
 		ic->ic_htcaps = c->ht;
 		ic->ic_ampdu_params = c->ht_ampdu;

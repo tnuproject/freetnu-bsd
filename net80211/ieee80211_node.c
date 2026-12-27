@@ -3091,6 +3091,10 @@ ieee80211_node_abg_mode(struct ieee80211com *ic, struct ieee80211_node *ni)
 void
 ieee80211_node_trigger_addba_req(struct ieee80211_node *ni, int tid)
 {
+#ifdef __FreeTNU__
+	if (ni->ni_ic->ic_caps & IEEE80211_C_ADDBA_DRIVER)
+		return;
+#endif
 	if (ni->ni_tx_ba[tid].ba_state == IEEE80211_BA_INIT &&
 	    !timeout_pending(&ni->ni_addba_req_to[tid])) {
 		timeout_add_sec(&ni->ni_addba_req_to[tid],
