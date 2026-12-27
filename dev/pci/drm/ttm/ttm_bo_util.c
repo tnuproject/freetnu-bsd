@@ -240,6 +240,10 @@ static int ttm_buffer_object_transfer(struct ttm_buffer_object *bo,
 		return -ENOMEM;
 
 	fbo->base = *bo;
+#ifdef __FreeTNU__
+	/* (only the pages it takes with it are paid for, by their ttm_tt) */
+	fbo->base.charged = false;
+#endif
 
 	/**
 	 * Fix up members that we shouldn't copy directly:
