@@ -26,6 +26,7 @@
 #include <sys/unistd.h>
 #include <sys/proc.h>
 #include <sys/pool.h>
+#include <sys/softintr.h>
 #include <sys/fcntl.h>
 
 #include <dev/pci/ppbreg.h>
@@ -162,7 +163,7 @@ schedule_timeout(long timeout)
 long
 schedule_timeout_uninterruptible(long timeout)
 {
-	tsleep(curproc, PWAIT, "schtou", timeout);
+	tsleep_nsec(curproc, PWAIT, "schtou", jiffies_to_nsecs(timeout));
 	return 0;
 }
 
@@ -2156,8 +2157,8 @@ dma_fence_default_wait(struct dma_fence *fence, bool intr, signed long timeout)
 	for (ret = timeout; ret > 0; ret = MAX(0, end - jiffies)) {
 		if (test_bit(DMA_FENCE_FLAG_SIGNALED_BIT, &fence->flags))
 			break;
-		err = msleep(curproc, fence->lock, intr ? PCATCH : 0,
-		    "dmafence", ret);
+		err = msleep_nsec(curproc, fence->lock, intr ? PCATCH : 0,
+		    "dmafence", jiffies_to_nsecs(ret));
 		if (err == EINTR || err == ERESTART) {
 			ret = -ERESTARTSYS;
 			break;
@@ -2230,7 +2231,8 @@ dma_fence_wait_any_timeout(struct dma_fence **fences, uint32_t count,
 	for (ret = timeout; ret > 0; ret = MAX(0, end - jiffies)) {
 		if (dma_fence_test_signaled_any(fences, count, idx))
 			break;
-		err = tsleep(curproc, intr ? PCATCH : 0, "dfwat", ret);
+		err = tsleep_nsec(curproc, intr ? PCATCH : 0, "dfwat",
+		    jiffies_to_nsecs(ret));
 		if (err == EINTR || err == ERESTART) {
 			ret = -ERESTARTSYS;
 			break;
@@ -2293,6 +2295,46 @@ dma_fence_allocate_private_stub(ktime_t ts)
 	return f;
 }
 
+/*
+ * What a fence brings about cannot be done under its lock.
+ */
+#ifdef __FreeTNU__
+/* It follows when the locks are free, not at the next tick (10 ms). */
+static TAILQ_HEAD(, task) fence_tasks = TAILQ_HEAD_INITIALIZER(fence_tasks);
+static struct mutex fence_tasks_mtx = MUTEX_INITIALIZER(IPL_TTY);
+static void *fence_si;
+
+static void
+fence_tasks_run(void *arg)
+{
+	struct task *t;
+
+	for (;;) {
+		mtx_enter(&fence_tasks_mtx);
+		if ((t = TAILQ_FIRST(&fence_tasks)) != NULL)
+			TAILQ_REMOVE(&fence_tasks, t, t_entry);
+		mtx_leave(&fence_tasks_mtx);
+		if (t == NULL)
+			return;
+		t->t_func(t->t_arg);	/* (which may free it) */
+	}
+}
+
+#define fence_later_set(t, f, a)	task_set(t, f, a)
+
+static void
+fence_later(struct task *t)
+{
+	mtx_enter(&fence_tasks_mtx);
+	TAILQ_INSERT_TAIL(&fence_tasks, t, t_entry);
+	mtx_leave(&fence_tasks_mtx);
+	softintr_schedule(fence_si);
+}
+#else
+#define fence_later_set(t, f, a)	timeout_set(t, f, a)
+#define fence_later(t)			timeout_add(t, 1)
+#endif
+
 static const char *
 dma_fence_array_get_driver_name(struct dma_fence *fence)
 {
@@ -2321,7 +2363,7 @@ dma_fence_array_cb_func(struct dma_fence *f, struct dma_fence_cb *cb)
 	struct dma_fence_array *dfa = array_cb->array;
 	
 	if (atomic_dec_and_test(&dfa->num_pending))
-		timeout_add(&dfa->to, 1);
+		fence_later(&dfa->later);
 	else
 		dma_fence_put(&dfa->base);
 }
@@ -2381,7 +2423,7 @@ dma_fence_array_create(int num_fences, struct dma_fence **fences, u64 context,
 	mtx_init(&dfa->lock, IPL_TTY);
 	dma_fence_init(&dfa->base, &dma_fence_array_ops, &dfa->lock,
 	    context, seqno);
-	timeout_set(&dfa->to, irq_dma_fence_array_work, dfa);
+	fence_later_set(&dfa->later, irq_dma_fence_array_work, dfa);
 
 	dfa->num_fences = num_fences;
 	atomic_set(&dfa->num_pending, signal_on_any ? 1 : num_fences);
@@ -2411,7 +2453,7 @@ dma_fence_array_init(struct dma_fence_array *dfa, int num_fences,
 	mtx_init(&dfa->lock, IPL_TTY);
 	dma_fence_init(&dfa->base, &dma_fence_array_ops, &dfa->lock,
 	    context, seqno);
-	timeout_set(&dfa->to, irq_dma_fence_array_work, dfa);
+	fence_later_set(&dfa->later, irq_dma_fence_array_work, dfa);
 
 	dfa->num_fences = num_fences;
 	atomic_set(&dfa->num_pending, signal_on_any ? 1 : num_fences);
@@ -2547,8 +2589,8 @@ dma_fence_chain_cb(struct dma_fence *f, struct dma_fence_cb *cb)
 {
 	struct dma_fence_chain *chain =
 	    container_of(cb, struct dma_fence_chain, cb);
-	timeout_set(&chain->to, dma_fence_chain_timo, chain);
-	timeout_add(&chain->to, 1);
+	fence_later_set(&chain->later, dma_fence_chain_timo, chain);
+	fence_later(&chain->later);
 	dma_fence_put(f);
 }
 
@@ -3038,6 +3080,9 @@ drm_linux_init(void)
 	    taskq_create("drmlwq", 4, IPL_HIGH, 0);
 
 	taskletq = taskq_create("drmtskl", 1, IPL_HIGH, 0);
+#ifdef __FreeTNU__
+	fence_si = softintr_establish(IPL_SOFTCLOCK, fence_tasks_run, NULL);
+#endif
 
 	init_waitqueue_head(&bit_waitq);
 	init_waitqueue_head(&var_waitq);
@@ -3064,6 +3109,9 @@ drm_linux_exit(void)
 	pool_destroy(&xa_pool);
 	pool_destroy(&idr_pool);
 
+#ifdef __FreeTNU__
+	softintr_disestablish(fence_si);
+#endif
 	taskq_destroy(taskletq);
 
 	taskq_destroy((struct taskq *)system_long_wq);

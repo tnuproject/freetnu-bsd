@@ -16,7 +16,11 @@ struct dma_fence_array {
 	unsigned int num_fences;
 	struct dma_fence **fences;
 	struct mutex lock;
-	struct timeout to;
+#ifdef __FreeTNU__
+	struct task later;
+#else
+	struct timeout later;
+#endif
 	int num_pending;
 };
 

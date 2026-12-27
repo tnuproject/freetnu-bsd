@@ -131,6 +131,23 @@ __delayed_work_tick(void *arg)
 	task_add(dwork->tq, &dwork->work.task);
 }
 
+/* true: it was not waiting for its time yet */
+static inline bool
+__delayed_work_start(struct delayed_work *dwork, int delay)
+{
+#ifdef __FreeTNU__
+	/* now is now, not at the next tick */
+	if (delay <= 0) {
+		int was = timeout_del(&dwork->to);
+
+		return task_add(dwork->tq, &dwork->work.task) && !was;
+	}
+	return timeout_add_msec(&dwork->to, delay);
+#else
+	return timeout_add(&dwork->to, delay);
+#endif
+}
+
 static inline void
 INIT_DELAYED_WORK(struct delayed_work *dwork, work_func_t func)
 {
@@ -160,26 +177,26 @@ schedule_work(struct work_struct *work)
 }
 
 static inline bool
-schedule_delayed_work(struct delayed_work *dwork, int jiffies)
+schedule_delayed_work(struct delayed_work *dwork, int delay)
 {
 	dwork->tq = (struct taskq *)system_wq;
-	return timeout_add(&dwork->to, jiffies);
+	return __delayed_work_start(dwork, delay);
 }
 
 static inline bool
 queue_delayed_work(struct workqueue_struct *wq,
-    struct delayed_work *dwork, int jiffies)
+    struct delayed_work *dwork, int delay)
 {
 	dwork->tq = (struct taskq *)wq;
-	return timeout_add(&dwork->to, jiffies);
+	return __delayed_work_start(dwork, delay);
 }
 
 static inline bool
 mod_delayed_work(struct workqueue_struct *wq,
-    struct delayed_work *dwork, int jiffies)
+    struct delayed_work *dwork, int delay)
 {
 	dwork->tq = (struct taskq *)wq;
-	return (timeout_add(&dwork->to, jiffies) == 0);
+	return (__delayed_work_start(dwork, delay) == 0);
 }
 
 static inline bool

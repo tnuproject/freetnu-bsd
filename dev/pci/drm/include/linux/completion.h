@@ -21,6 +21,7 @@
 #include <sys/param.h>
 #include <sys/systm.h>
 #include <sys/mutex.h>
+#include <linux/jiffies.h>
 #include <linux/wait.h>
 
 struct completion {
@@ -53,7 +54,8 @@ wait_for_completion_timeout(struct completion *x, u_long timo)
 
 	mtx_enter(&x->lock);
 	while (x->done == 0) {
-		ret = msleep(x, &x->lock, 0, "wfct", timo);
+		ret = msleep_nsec(x, &x->lock, 0, "wfct",
+		    jiffies_to_nsecs(timo));
 		if (ret) {
 			mtx_leave(&x->lock);
 			/* timeout */
@@ -114,7 +116,8 @@ wait_for_completion_interruptible_timeout(struct completion *x, u_long timo)
 
 	mtx_enter(&x->lock);
 	while (x->done == 0) {
-		ret = msleep(x, &x->lock, PCATCH, "wfcit", timo);
+		ret = msleep_nsec(x, &x->lock, PCATCH, "wfcit",
+		    jiffies_to_nsecs(timo));
 		if (ret) {
 			mtx_leave(&x->lock);
 			if (ret == EWOULDBLOCK)
