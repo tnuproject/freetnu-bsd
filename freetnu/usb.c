@@ -564,6 +564,19 @@ freetnu_usb_new(struct freetnu_usb_softc *sc, uint32_t uid, int speed)
 		freetnu_usb_claim(uid, -1);
 }
 
+/* The number of a device (0: none of ours). */
+uint32_t	freetnu_usb_uid(struct usbd_device *);
+uint32_t
+freetnu_usb_uid(struct usbd_device *dev)
+{
+	struct freetnu_usb_dev *ud;
+
+	LIST_FOREACH(ud, &freetnu_usb->sc_devs, ud_list)
+		if (ud->ud_port.device == dev)
+			return (ud->ud_uid);
+	return (freetnu_usb->sc_attaching);
+}
+
 static void
 freetnu_usb_gone(struct freetnu_usb_softc *sc, uint32_t uid)
 {

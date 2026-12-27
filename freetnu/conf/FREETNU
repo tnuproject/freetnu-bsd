@@ -18,6 +18,8 @@ nofile		dev/firmload.c
 # USB: OpenBSD's transfers and drivers on FreeTNU's xHCI (freetnu/usb.c)
 nofile		dev/usb/usb.c
 nofile		dev/usb/uhub.c
+# serial adapters: the terminals are Rust's (freetnu/ucom.c)
+nofile		dev/usb/ucom.c
 # SCSI: disks go to FreeTNU's block layer (freetnu/sd.c)
 files		scsi/files.scsi
 nofile		scsi/sd.c
@@ -186,3 +188,43 @@ jmphy*		at mii?		# JMicron JMP202/JMP211 PHYs
 atphy*		at mii?		# Attansic F1 PHYs
 ipgphy*		at mii?		# IC Plus IP1000A PHYs
 ukphy*		at mii?		# "unknown" PHYs
+
+# Serial adapters and modems on USB
+umodem*		at uhub?	# USB Modems/Serial
+ucom*		at umodem?
+uvisor*		at uhub?	# Handspring Visor
+ucom*		at uvisor?
+uvscom*		at uhub?	# SUNTAC Slipper U VS-10U serial
+ucom*		at uvscom?
+ubsa*		at uhub?	# Belkin serial adapter
+ucom*		at ubsa?
+ukspan*		at uhub?	# Keyspan USA19HS serial adapter
+ucom*		at ukspan?
+uftdi*		at uhub?	# FTDI FT8U100AX serial adapter
+ucom*		at uftdi?
+uplcom*		at uhub?	# I/O DATA USB-RSAQ2 serial adapter
+ucom*		at uplcom?
+umct*		at uhub?	# MCT USB-RS232 serial adapter
+ucom*		at umct?
+uslcom*		at uhub?	# Silicon Laboratories CP210x serial
+ucom*		at uslcom?
+uscom*		at uhub?	# Simple USB serial adapters
+ucom*		at uscom?
+ucrcom*		at uhub?	# Chromebook serial
+ucom*		at ucrcom?
+uark*		at uhub?	# Arkmicro ARK3116 serial
+ucom*		at uark?
+moscom*		at uhub?	# MosChip MCS7703 serial
+ucom*		at moscom?
+umcs*		at uhub?	# MosChip MCS78x0 serial
+ucom*		at umcs?
+uipaq*		at uhub?	# iPAQ serial adapter
+ucom*		at uipaq?
+umsm*		at uhub?	# Qualcomm MSM EVDO
+ucom*		at umsm?
+uchcom*		at uhub?	# WinChipHead CH341/340 serial
+ucom*		at uchcom?
+uticom*		at uhub?	# TI serial
+ucom*		at uticom?
+uxrcom*		at uhub?	# Exar XR21V1410 serial
+ucom*		at uxrcom?
