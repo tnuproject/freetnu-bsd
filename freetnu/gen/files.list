@@ -287,6 +287,7 @@ dev/usb/if_otus.c
 dev/usb/if_uath.c
 dev/usb/if_athn_usb.c
 dev/usb/if_bwfm_usb.c
+dev/pckbc/pms.c
 arch/amd64/amd64/bus_space.c
 kern/subr_autoconf.c
 kern/subr_prf.c

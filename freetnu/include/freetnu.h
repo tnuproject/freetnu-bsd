@@ -117,6 +117,26 @@ void	freetnu_intr_leave(int old);
  * A device driver that comes in an image (.kmod): what config(8) would have
  * put into cfdata[], with the name of the driver it attaches to.
  */
+/* PS/2 touchpads (freetnu/pckbc.c, drivers/ps2pad.rs) */
+#define FREETNU_PAD_SYNAPTICS	0
+#define FREETNU_PAD_ALPS	1
+#define FREETNU_PAD_ELANTECH	2
+struct freetnu_pad {
+	int	maker, clickpad;
+	int	slots;			/* 0: one place and a number of fingers */
+	int	x_min, x_max, y_min, y_max;	/* y grows away from the user */
+	int	x_res, y_res;		/* units per mm, 0: not known */
+};
+struct freetnu_touch { int x, y, z; };
+int	freetnu_aux_present(void);
+int	freetnu_aux_claim(int);
+int	freetnu_aux_get(void);
+int	freetnu_aux_put(int);
+const void *freetnu_aux_chan(void);
+void	*freetnu_pad_new(const struct freetnu_pad *);
+void	freetnu_pad_frame(void *, unsigned int, int, const struct freetnu_touch *);
+void	freetnu_mouse(int, int, int, unsigned int);
+
 #ifdef _SYS_DEVICE_H_
 struct freetnu_cfimage {
 	struct cfdata		cf;

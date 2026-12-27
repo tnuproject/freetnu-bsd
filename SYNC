@@ -179,6 +179,7 @@ dev/ic/mpireg.h
 dev/ic/mpivar.h
 dev/ic/mtwreg.h
 dev/ic/pcdisplayvar.h
+dev/ic/pckbcvar.h
 dev/ic/pgt.c
 dev/ic/pgtreg.h
 dev/ic/pgtvar.h
@@ -496,6 +497,9 @@ dev/pci/twe_pci.c
 dev/pci/ufshci_pci.c
 dev/pci/vga_pcivar.h
 dev/pci/vmwpvs.c
+dev/pckbc/files.pckbc
+dev/pckbc/pms.c
+dev/pckbc/pmsreg.h
 dev/rasops/rasops.h
 dev/rndis.h
 dev/sdmmc/files.sdmmc
@@ -617,6 +621,7 @@ dev/usb/uxrcom.c
 dev/wscons/wsconsio.h
 dev/wscons/wsdisplayvar.h
 dev/wscons/wsksymvar.h
+dev/wscons/wsmousevar.h
 kern/dma_alloc.c
 kern/kern_intrmap.c
 kern/kern_rwlock.c

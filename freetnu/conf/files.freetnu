@@ -26,6 +26,10 @@ file	kern/uipc_mbuf2.c
 file	kern/kern_smr.c
 # USB devices attach to the one hub of freetnu/usb.c
 attach	uhub at mainbus with uhub_freetnu
+# the mouse port, and what of wsmouse(4) a touchpad needs (freetnu/pckbc.c)
+attach	pckbc at mainbus with pckbc_freetnu
+device	wsmouse
+attach	wsmouse at wsmousedev
 device	ipheth: ether, ifnet, ifmedia
 attach	ipheth at uhub
 file	dev/usb/usbdi.c

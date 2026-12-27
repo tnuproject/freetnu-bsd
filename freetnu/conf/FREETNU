@@ -5,6 +5,7 @@ files		conf/files
 files		dev/mii/files.mii
 files		dev/pci/files.pci
 files		dev/usb/files.usb
+files		dev/pckbc/files.pckbc
 corefiles	freetnu/conf/files.freetnu
 
 # FreeTNU's own network stack sits above the drivers. OpenBSD's interface
@@ -23,12 +24,19 @@ nofile		dev/usb/ucom.c
 # SCSI: disks go to FreeTNU's block layer (freetnu/sd.c)
 files		scsi/files.scsi
 nofile		scsi/sd.c
+# the keyboard controller is Rust's; touchpads are OpenBSD's (freetnu/pckbc.c)
+nofile		dev/ic/pckbc.c
 # SD cards
 files		dev/sdmmc/files.sdmmc
 
 mainbus0	at root
 pci*		at mainbus0
 uhub0		at mainbus0
+
+# touchpads on the PS/2 mouse port: Synaptics, ALPS, Elantech
+pckbc0		at mainbus0
+pms0		at pckbc0
+wsmouse*	at pms0
 
 # Ethernet: every driver OpenBSD has for PCI
 fxp*		at pci?		# EtherExpress 10/100B ethernet

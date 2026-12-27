@@ -61,6 +61,12 @@ mainbus_attach(struct device *parent, struct device *self, void *aux)
 	pba.pba_busname = "usb";
 	pba.pba_dmat = &pci_bus_dma_tag;
 	config_found(self, &pba, mainbus_print);
+
+	/* the mouse port of the keyboard controller (pckbc.c) */
+	if (freetnu_aux_present()) {
+		pba.pba_busname = "pckbc";
+		config_found(self, &pba, mainbus_print);
+	}
 }
 
 int
