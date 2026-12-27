@@ -124,6 +124,7 @@ struct freetnu_cfimage {
 	struct freetnu_cfimage	*next;
 };
 void	freetnu_config_image(struct freetnu_cfimage *);
+void	freetnu_config_forget(u_long, u_long);
 int	freetnu_pci_probe_class(int class);
 #endif
 

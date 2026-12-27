@@ -59,6 +59,28 @@ void *lx_memchr_inv(const void *, int, size_t);
 #define struct_size_t(t, m, n)	(offsetof(t, m) + (size_t)(n) * sizeof(((t *)0)->m[0]))
 #define roundup_u64(x, y)	((((x) + (y) - 1) / (y)) * (y))
 #define umin(a, b)		min_t(u64, a, b)
+/* the layer below has these as they were: each argument evaluated twice */
+#undef min
+#undef max
+#undef min3
+#undef max3
+#undef min_not_zero
+#undef clamp
+#undef clamp_val
+#undef roundup
+#undef round_up
+#undef DIV_ROUND_CLOSEST
+#define min(a, b)		({ __auto_type a_ = (a); __auto_type b_ = (b); a_ < b_ ? a_ : b_; })
+#define max(a, b)		({ __auto_type a_ = (a); __auto_type b_ = (b); a_ > b_ ? a_ : b_; })
+#define min3(a, b, c)		min(min(a, b), c)
+#define max3(a, b, c)		max(max(a, b), c)
+#define min_not_zero(a, b)	({ __auto_type a_ = (a); __auto_type b_ = (b); a_ == 0 ? b_ : b_ == 0 ? a_ : a_ < b_ ? a_ : b_; })
+#define clamp(x, lo, hi)	({ __auto_type x_ = (x); __auto_type l_ = (lo); __auto_type h_ = (hi); x_ < l_ ? l_ : x_ > h_ ? h_ : x_; })
+#define clamp_val(x, lo, hi)	({ __auto_type x_ = (x); clamp_t(__typeof(x_), x_, lo, hi); })
+#define roundup(x, y)		({ __auto_type y_ = (y); (((x) + (y_ - 1)) / y_) * y_; })
+#define round_up(x, y)		roundup(x, y)
+#define DIV_ROUND_CLOSEST(x, d)	({ __auto_type x_ = (x); __auto_type d_ = (d); \
+	((__typeof(x_))-1) > 0 || ((__typeof(d_))-1) > 0 || ((x_ > 0) == (d_ > 0)) ? (x_ + d_ / 2) / d_ : (x_ - d_ / 2) / d_; })
 #define umax(a, b)		max_t(u64, a, b)
 #define IPPROTO_ICMP		1
 #define IPPROTO_TCP		6

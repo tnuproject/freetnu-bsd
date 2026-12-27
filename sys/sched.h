@@ -205,10 +205,18 @@ void remrunqueue(struct proc *);
 } while (0)
 
 /* Allow other processes to progress */
+#ifdef __FreeTNU__
+int	freetnu_should_yield(void);
+#define	sched_pause(func) do {						\
+	if (curcpu()->ci_ilevel == 0 && freetnu_should_yield())		\
+		func();							\
+} while (0)
+#else
 #define	sched_pause(func) do {						\
 	if (curcpu()->ci_schedstate.spc_schedflags & SPCF_SHOULDYIELD)	\
 		func();							\
 } while (0)
+#endif
 
 extern struct mutex sched_lock;
 

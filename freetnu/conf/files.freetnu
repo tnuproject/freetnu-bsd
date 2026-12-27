@@ -26,6 +26,8 @@ file	kern/uipc_mbuf2.c
 file	kern/kern_smr.c
 # USB devices attach to the one hub of freetnu/usb.c
 attach	uhub at mainbus with uhub_freetnu
+device	ipheth: ether, ifnet, ifmedia
+attach	ipheth at uhub
 file	dev/usb/usbdi.c
 file	dev/usb/usbdi_util.c
 file	dev/usb/usb_mem.c

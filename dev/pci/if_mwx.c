@@ -2663,6 +2663,11 @@ mwx_dma_tx_cleanup(struct mwx_softc *sc, struct mwx_queue *q)
 
 	idx = q->mq_cons;
 	last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
+#ifdef __FreeTNU__
+	/* a card that is gone or mad */
+	if (last < 0 || last >= q->mq_count)
+		return;
+#endif
 
 	if (idx == last)
 		return;
@@ -2793,6 +2798,11 @@ mwx_dma_rx_dequeue(struct mwx_softc *sc, struct mwx_queue *q,
 
 	idx = q->mq_cons;
 	last = mwx_read(sc, q->mq_regbase + MT_DMA_DMA_IDX);
+#ifdef __FreeTNU__
+	/* a card that is gone or mad */
+	if (last < 0 || last >= q->mq_count)
+		return;
+#endif
 
 	if (idx == last)
 		return;

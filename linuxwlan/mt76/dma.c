@@ -199,6 +199,11 @@ mt76_dma_sync_idx(struct mt76_dev *dev, struct mt76_queue *q)
 		writel(q->ndesc, &q->regs->ring_size);
 	}
 	q->head = Q_READ(q, dma_idx);
+#ifdef __FreeTNU__
+	/* all ones: the card is gone */
+	if (q->head >= q->ndesc)
+		q->head = 0;
+#endif
 	q->tail = q->head;
 }
 

@@ -1123,7 +1123,11 @@ if_netisr(void *unused)
 
 	while ((n = netisr) != 0) {
 		/* Like sched_pause() but with a rwlock dance. */
+#ifdef __FreeTNU__
+		if (freetnu_should_yield()) {
+#else
 		if (curcpu()->ci_schedstate.spc_schedflags & SPCF_SHOULDYIELD) {
+#endif
 			NET_UNLOCK();
 			yield();
 			NET_LOCK();

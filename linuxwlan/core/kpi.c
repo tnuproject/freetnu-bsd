@@ -241,12 +241,19 @@ lx_scnprintf(char *b, size_t n, const char *f, ...)
 static void
 say(int level, const char *who, const char *f, va_list ap)
 {
-	char b[256];
+	char s[256], *b = s;
 	size_t n;
 
 	if (level >= 7 && !lx_debug)
 		return;
-	n = min(lx_vsnprintf(b, sizeof(b), f, ap), (int)sizeof(b) - 1);
+	n = min(lx_vsnprintf(s, sizeof(s), f, ap), (int)sizeof(s) - 1);
+	/* the level can come as an argument: printk("%s...", KERN_ERR) */
+	if (n >= 2 && s[0] == '\001') {
+		if (s[1] == '7' && !lx_debug)
+			return;
+		b += 2;
+		n -= 2;
+	}
 	while (n > 0 && b[n - 1] == '\n')
 		b[--n] = '\0';
 	if (n > 0)

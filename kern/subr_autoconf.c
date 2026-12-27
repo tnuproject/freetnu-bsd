@@ -177,6 +177,26 @@ freetnu_config_image(struct freetnu_cfimage *im)
 	im->next = freetnu_cfimages;
 	freetnu_cfimages = im;
 }
+
+/*
+ * The image at lo to hi has been given up: it is offered no more devices, and
+ * those it had begun with are not asked to sleep or to go.
+ */
+void
+freetnu_config_forget(u_long lo, u_long hi)
+{
+	struct freetnu_cfimage **p = &freetnu_cfimages;
+	struct device *dev, *next;
+
+	while (*p != NULL)
+		if ((u_long)*p >= lo && (u_long)*p < hi)
+			*p = (*p)->next;
+		else
+			p = &(*p)->next;
+	TAILQ_FOREACH_SAFE(dev, &alldevs, dv_list, next)
+		if ((u_long)dev->dv_cfdata >= lo && (u_long)dev->dv_cfdata < hi)
+			TAILQ_REMOVE(&alldevs, dev, dv_list);
+}
 #endif
 
 /*
