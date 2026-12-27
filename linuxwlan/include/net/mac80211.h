@@ -1192,6 +1192,7 @@ void linuxkpi_ieee80211_iterate_stations_atomic(struct ieee80211_hw *,
    void (*iterfunc)(void *, struct ieee80211_sta *), void *);
 void linuxkpi_ieee80211_scan_completed(struct ieee80211_hw *,
     struct cfg80211_scan_info *);
+void linuxkpi_ieee80211_rx_later(struct ieee80211_hw *, struct sk_buff *);
 void linuxkpi_ieee80211_rx(struct ieee80211_hw *, struct sk_buff *,
     struct ieee80211_sta *, struct napi_struct *, struct list_head *);
 uint8_t linuxkpi_ieee80211_get_tid(struct ieee80211_hdr *, bool);
@@ -1432,7 +1433,7 @@ static __inline void
 ieee80211_rx_irqsafe(struct ieee80211_hw *hw, struct sk_buff *skb)
 {
 
-	linuxkpi_ieee80211_rx(hw, skb, NULL, NULL, NULL);
+	linuxkpi_ieee80211_rx_later(hw, skb);
 }
 
 static __inline void

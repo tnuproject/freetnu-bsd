@@ -77,6 +77,8 @@ struct lxm {
 	int			 full;
 	int			 wants_ba;	/* the driver leaves asking for agreements to us */
 	struct work_struct	 run_queues;
+	struct sk_buff_head	 came;		/* ieee80211_rx_irqsafe() */
+	struct tasklet_struct	 take;
 
 	struct list_head	 works;		/* wiphy_work */
 	struct work_struct	 works_run;
@@ -107,6 +109,7 @@ static void scan_run(struct work_struct *);
 static void again_run(struct work_struct *);
 static void rfkill_run(struct work_struct *);
 static void queues_run(struct work_struct *);
+static void came_run(struct tasklet_struct *);
 
 struct ieee80211_hw *
 linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
@@ -139,6 +142,8 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	INIT_WORK(&m->again, again_run);
 	INIT_DELAYED_WORK(&m->rfkill, rfkill_run);
 	INIT_WORK(&m->run_queues, queues_run);
+	skb_queue_head_init(&m->came);
+	tasklet_setup(&m->take, came_run);
 	for (i = 0; i < IEEE80211_NUM_ACS; i++)
 		INIT_LIST_HEAD(&m->ready[i]);
 	m->wq = alloc_ordered_workqueue("lxmac", 0);
@@ -163,6 +168,8 @@ linuxkpi_ieee80211_iffree(struct ieee80211_hw *hw)
 	m->rfkill_poll = 0;
 	cancel_delayed_work_sync(&m->rfkill);
 	cancel_work_sync(&m->run_queues);
+	tasklet_kill(&m->take);
+	skb_queue_purge(&m->came);
 	destroy_workqueue(m->wq);
 	m->wq = NULL;
 }
@@ -1035,6 +1042,30 @@ done:
 	kfree_skb(s);
 }
 
+/*
+ * The driver calls this with its own lock held, which it takes again for a
+ * frame that is to be sent: what came is looked at when it has let go, or the
+ * answer to the first message of WPA's handshake finds the lock taken.
+ */
+void
+linuxkpi_ieee80211_rx_later(struct ieee80211_hw *hw, struct sk_buff *s)
+{
+	struct lxm *m = hw_m(hw);
+
+	skb_queue_tail(&m->came, s);
+	tasklet_schedule(&m->take);
+}
+
+static void
+came_run(struct tasklet_struct *t)
+{
+	struct lxm *m = container_of(t, struct lxm, take);
+	struct sk_buff *s;
+
+	while ((s = skb_dequeue(&m->came)) != NULL)
+		linuxkpi_ieee80211_rx(&m->hw, s, NULL, NULL, NULL);
+}
+
 /* ---- the station that is the access point ---- */
 
 static struct ieee80211_sta *
@@ -1325,7 +1356,8 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	struct ieee80211_bss_conf *c;
 	struct cfg80211_chan_def d;
 	struct ieee80211_prep_tx_info p;
-	u64 what;
+	u64 what = 0;
+	u32 basic;
 	int e;
 
 	if (m->sta == NULL || v == NULL)
@@ -1341,7 +1373,11 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 		changed(m, BSS_CHANGED_BANDWIDTH);
 	}
 	conf_common(m, b);
-	c->basic_rates = rates_of(m, b, 1);
+	/* (told before the authentication; only once more if they are others: brcmsmac has forgotten its rates by now) */
+	if ((basic = rates_of(m, b, 1)) != c->basic_rates) {
+		c->basic_rates = basic;
+		what = BSS_CHANGED_BASIC_RATES;
+	}
 	c->ht_ldpc = (b->ht & IEEE80211_HT_CAP_LDPC_CODING) != 0;
 	c->vht_ldpc = b->has_vht && (b->vht & IEEE80211_VHT_CAP_RXLDPC) != 0;
 	c->he_support = b->has_he;
@@ -1371,7 +1407,7 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	set_queues(m, b->qos ? b->ac : NULL);
 	v->cfg.assoc = true;
 	v->cfg.aid = b->aid;
-	what = BSS_CHANGED_ASSOC | BSS_CHANGED_QOS | BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_ERP_CTS_PROT |
+	what |= BSS_CHANGED_ASSOC | BSS_CHANGED_QOS | BSS_CHANGED_BSSID | BSS_CHANGED_ERP_CTS_PROT |
 	    BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT | BSS_CHANGED_HT | BSS_CHANGED_BEACON_INFO | BSS_CHANGED_PS | BSS_CHANGED_SSID;
 	if (b->has_he)
 		what |= BSS_CHANGED_HE_BSS_COLOR | BSS_CHANGED_HE_OBSS_PD;
