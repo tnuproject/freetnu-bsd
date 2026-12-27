@@ -198,6 +198,9 @@ enum rtw_chip_type {
 	RTW_CHIP_TYPE_8821A,
 	RTW_CHIP_TYPE_8812A,
 	RTW_CHIP_TYPE_8814A,
+#ifdef __FreeTNU__
+	RTW_CHIP_TYPE_8192E,		/* own/rtw88/rtw8192e.c */
+#endif
 };
 
 enum rtw_tx_queue_type {

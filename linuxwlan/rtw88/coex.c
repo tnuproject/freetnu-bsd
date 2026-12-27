@@ -2782,6 +2782,10 @@ void rtw_coex_power_on_setting(struct rtw_dev *rtwdev)
 
 	rtw_coex_table(rtwdev, true, table_case);
 	/* red x issue */
+#ifdef __FreeTNU__
+	/* the window of the 8192EE's registers ends before this one */
+	if (rtwdev->chip->id != RTW_CHIP_TYPE_8192E)
+#endif
 	rtw_write8(rtwdev, 0xff1a, 0x0);
 	rtw_coex_set_gnt_debug(rtwdev);
 }
