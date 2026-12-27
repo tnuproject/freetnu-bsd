@@ -1045,6 +1045,10 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 		if (n < hl)
 			goto done;
 	}
+	/* The driver has looked for frames that came twice. The pieces of an A-MSDU
+	   have the same number, and are none. */
+	if (st->flag & RX_FLAG_DUP_VALIDATED)
+		h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_RETRY);
 	if (ieee80211_is_data_present(h->frame_control) && !is_multicast_ether_addr(h->addr1))
 		m->last = *st;
 	b = lxn_rx_buffer(n, &data);
