@@ -601,6 +601,7 @@ struct ieee80211_mgmt {
 		struct {
 			/* 9.4.1.11 Action field */
 			uint8_t		category;
+			union {
 			/* 9.6.8 Public Action details */
 			union {
 				/* 9.6.2.5 TPC Report frame format */
@@ -649,12 +650,26 @@ struct ieee80211_mgmt {
 					uint8_t variable[0];
 				} __packed wnm_timing_msr;
 			} u;
+			/* the same as Linux 7.1 and later name it */
+			struct {
+				uint8_t		action_code;
+				union {
+					struct {
+						uint8_t dialog_token;
+						uint16_t capab;
+						uint16_t timeout;
+						uint16_t start_seq_num;
+						uint8_t variable[0];
+					} __packed addba_req;
+				};
+			} __packed;
+			};
 		} __packed action;
 		DECLARE_FLEX_ARRAY(uint8_t, body);
 	} u;
 } __packed __aligned(2);
 
-#define	IEEE80211_MIN_ACTION_SIZE	offsetof(struct ieee80211_mgmt, u.action.u)
+#define	IEEE80211_MIN_ACTION_SIZE(m)	offsetofend(struct ieee80211_mgmt, u.action.m)
 
 struct ieee80211_cts {		/* net80211::ieee80211_frame_cts */
         __le16		frame_control;

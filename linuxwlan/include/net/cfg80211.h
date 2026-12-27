@@ -338,7 +338,12 @@ struct cfg80211_nan_band_config {
 	uint8_t				rssi_middle;
 	uint8_t				rssi_close;
 	uint8_t				awake_dw_interval;
+	bool				disable_scan;
 };
+
+#define	CFG80211_NAN_SCHED_NUM_TIME_SLOTS	32
+#define	CFG80211_NAN_MAX_PEER_MAPS		2
+#define	CFG80211_NAN_INVALID_MAP_ID		0xff
 
 struct cfg80211_nan_conf {
 	uint8_t				bands;
@@ -351,7 +356,8 @@ struct cfg80211_nan_conf {
 	uint16_t			extra_nan_attrs_len;
 	uint16_t			vendor_elems_len;
 
-	uint8_t				*cluster_id;
+	uint8_t				cluster_id[ETH_ALEN] __aligned(2);
+	bool				instant_comm;
 	struct cfg80211_nan_band_config	band_cfgs[NUM_NL80211_BANDS];
 	uint8_t				*extra_nan_attrs;
 	uint8_t				*vendor_elems;
@@ -370,14 +376,6 @@ enum wiphy_nan_flags {
 
 #define	NAN_DEV_CAPA_EXT_KEY_ID_SUPPORTED	0x2	/* b1 */
 #define	NAN_DEV_CAPA_NDPE_SUPPORTED		0x8	/* b3 */
-
-struct wiphy_nan_capa {
-	uint32_t			flags;				/* enum wiphy_nan_flags */
-	uint8_t				op_mode;
-	uint8_t				dev_capabilities;
-	uint8_t				n_antennas;			/* Tx/Rx bitmask, e.g., 0x22 */
-	uint16_t			max_channel_switch_time;
-};
 
 struct cfg80211_ftm_responder_stats {
 		/* XXX TODO */
@@ -813,15 +811,25 @@ struct linuxkpi_ieee80211_regdomain {
 #define	IEEE80211_EHT_PPE_THRES_RU_INDEX_BITMASK_MASK		0x03
 #define	IEEE80211_EHT_PPE_THRES_INFO_PPET_SIZE			0x04
 
-#define	IEEE80211_EML_CAP_EMLSR_SUPP				0x01
-#define	IEEE80211_EML_CAP_TRANSITION_TIMEOUT			0x02
-#define	IEEE80211_EML_CAP_TRANSITION_TIMEOUT_128TU		0x04
-#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY			0x08
-#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_32US		0x10
-#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_256US		0x10
-#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY		0x20
-#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_64US		0x40
-#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_256US		0x40
+/* 802.11be, 9.4.2.312.2.3: EML Capabilities */
+#define	IEEE80211_EML_CAP_EMLSR_SUPP				0x0001
+#define	IEEE80211_EML_CAP_EML_PADDING_DELAY			0x000e
+#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY			0x000e
+#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_32US		1	/* values of the field */
+#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_64US		2
+#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_128US		3
+#define	IEEE80211_EML_CAP_EMLSR_PADDING_DELAY_256US		4
+#define	IEEE80211_EML_CAP_EML_TRANSITION_DELAY			0x0070
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY		0x0070
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_16US		1
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_32US		2
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_64US		3
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_128US		4
+#define	IEEE80211_EML_CAP_EMLSR_TRANSITION_DELAY_256US		5
+#define	IEEE80211_EML_CAP_EMLMR_SUPPORT				0x0080
+#define	IEEE80211_EML_CAP_EMLMR_DELAY				0x0700
+#define	IEEE80211_EML_CAP_TRANSITION_TIMEOUT			0x7800
+#define	IEEE80211_EML_CAP_TRANSITION_TIMEOUT_128TU		11
 
 #define	VENDOR_CMD_RAW_DATA	(void *)(uintptr_t)(-ENOENT)
 
@@ -831,6 +839,19 @@ struct ieee80211_sta_he_cap {
 	struct ieee80211_he_cap_elem		he_cap_elem;
 	struct ieee80211_he_mcs_nss_supp	he_mcs_nss_supp;
 	uint8_t					ppe_thres[IEEE80211_HE_CAP_PPE_THRES_MAX];
+};
+
+struct wiphy_nan_capa {
+	uint32_t			flags;				/* enum wiphy_nan_flags */
+	uint8_t				op_mode;
+	uint8_t				dev_capabilities;
+	uint8_t				n_antennas;			/* Tx/Rx bitmask, e.g., 0x22 */
+	uint16_t			max_channel_switch_time;
+	struct {
+		struct ieee80211_sta_ht_cap	ht;
+		struct ieee80211_sta_vht_cap	vht;
+		struct ieee80211_sta_he_cap	he;
+	} phy;
 };
 
 struct cfg80211_he_bss_color {

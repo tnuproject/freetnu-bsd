@@ -6,6 +6,7 @@
 #define of_node			dv_cfdata
 #define device_node		cfdata
 #define of_node_put(n)		do { } while (0)
+#define of_node_get(n)		(n)
 #define of_get_child_by_name(n, c)			((struct device_node *)NULL)
 #define of_get_property(n, p, l)			((const void *)NULL)
 #define of_property_read_bool(n, p)			(false)

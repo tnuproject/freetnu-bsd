@@ -100,6 +100,7 @@ void *lx_memchr_inv(const void *, int, size_t);
 #ifndef ECOMM
 #define ECOMM		70
 #endif
+#define assign_bit(b, p, on)	do { if (on) set_bit(b, p); else clear_bit(b, p); } while (0)
 #define abs_diff(a, b)	({ typeof(a) a_ = (a); typeof(b) b_ = (b); a_ > b_ ? a_ - b_ : b_ - a_; })
 #define WQ_BH		0
 #define WQ_PERCPU	0
@@ -123,6 +124,9 @@ static inline s32 sign_extend32(u32 v, int b) { return ((s32)(v << (31 - b)) >> 
 #define kmalloc_obj(o, ...)	((typeof(o) *)kmalloc(sizeof(o), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
 #define kzalloc_objs(o, n, ...)	((typeof(o) *)kcalloc(n, sizeof(o), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
 #define kmalloc_objs(o, n, ...)	((typeof(o) *)kmalloc_array(n, sizeof(o), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
+#define devm_kzalloc_obj(d, o, ...)	((typeof(o) *)devm_kzalloc(d, sizeof(o), GFP_KERNEL))
+#define devm_kmalloc_obj(d, o, ...)	devm_kzalloc_obj(d, o)
+#define devm_kzalloc_objs(d, o, n, ...)	((typeof(o) *)devm_kcalloc(d, n, sizeof(o), GFP_KERNEL))
 #define kzalloc_flex(o, m, n, ...) ((typeof(o) *)kzalloc(sizeof(o) + (size_t)(n) * sizeof((o).m[0]), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
 #define kmalloc_flex(o, m, n, ...) ((typeof(o) *)kmalloc(sizeof(o) + (size_t)(n) * sizeof((o).m[0]), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
 

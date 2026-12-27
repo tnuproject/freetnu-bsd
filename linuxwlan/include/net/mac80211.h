@@ -130,6 +130,7 @@ enum ieee80211_bss_changed {
 	BSS_CHANGED_MLD_TTLM		= BIT_ULL(33),
 	BSS_CHANGED_TPE			= BIT_ULL(34),
 	BSS_CHANGED_OCB			= BIT_ULL(35),
+	BSS_CHANGED_NAN_LOCAL_SCHED	= BIT_ULL(36),
 };
 
 /* 802.11 Figure 9-256 Suite selector format. [OUI(3), SUITE TYPE(1)] */
@@ -767,6 +768,8 @@ struct ieee80211_sta {
 
 	struct ieee80211_link_sta		deflink;
 	struct ieee80211_link_sta		*link[IEEE80211_MLD_MAX_NUM_LINKS];	/* rcu? */
+	struct ieee80211_sta			*nmi;		/* these two for NAN */
+	struct ieee80211_nan_peer_sched		*nan_sched;
 
 	/* Must stay last. */
 	uint8_t					drv_priv[0] __aligned(CACHE_LINE_SIZE);
@@ -834,6 +837,34 @@ enum ieee80211_vif_driver_flags {
 
 #define	IEEE80211_BSS_ARP_ADDR_LIST_LEN		4
 
+/* Neighbour awareness (NAN): the names that drivers use; nobody starts it here. */
+#define	IEEE80211_NAN_MAX_CHANNELS	3
+struct ieee80211_nan_channel {
+	struct ieee80211_chanreq		chanreq;
+	uint8_t					needed_rx_chains;
+	struct ieee80211_chanctx_conf		*chanctx_conf;
+	uint8_t					channel_entry[6];
+	bool					no_evacuate;
+};
+struct ieee80211_nan_peer_map {
+	uint8_t					map_id;
+	struct ieee80211_nan_channel		*slots[CFG80211_NAN_SCHED_NUM_TIME_SLOTS];
+};
+struct ieee80211_nan_peer_sched {
+	uint8_t					seq_id;
+	uint16_t				committed_dw, max_chan_switch;
+	const uint8_t				*init_ulw;
+	uint16_t				ulw_size;
+	struct ieee80211_nan_peer_map		maps[CFG80211_NAN_MAX_PEER_MAPS];
+	uint8_t					n_channels;
+	struct ieee80211_nan_channel		channels[];
+};
+struct ieee80211_nan_sched_cfg {
+	struct ieee80211_nan_channel		channels[IEEE80211_NAN_MAX_CHANNELS];
+	struct ieee80211_nan_channel		*schedule[CFG80211_NAN_SCHED_NUM_TIME_SLOTS];
+	bool					deferred;
+};
+
 struct ieee80211_vif_cfg {
 	uint16_t				aid;
 	uint16_t				eml_cap;
@@ -848,6 +879,7 @@ struct ieee80211_vif_cfg {
 	uint32_t				arp_addr_list[IEEE80211_BSS_ARP_ADDR_LIST_LEN];		/* big endian */
 	uint8_t					ssid[IEEE80211_NWID_LEN];
 	uint8_t					ap_addr[ETH_ALEN];
+	struct ieee80211_nan_sched_cfg		nan_sched;
 };
 
 enum ieee80211_offload_flags {
@@ -1134,6 +1166,7 @@ struct ieee80211_ops {
 	int (*start_nan)(struct ieee80211_hw *, struct ieee80211_vif *, struct cfg80211_nan_conf *);
 	int (*stop_nan)(struct ieee80211_hw *, struct ieee80211_vif *);
 	int (*nan_change_conf)(struct ieee80211_hw *, struct ieee80211_vif *, struct cfg80211_nan_conf *, uint32_t changes);
+	int (*nan_peer_sched_changed)(struct ieee80211_hw *, struct ieee80211_sta *);
 
 /* #ifdef CONFIG_MAC80211_DEBUGFS */	/* Do not change depending on compile-time option. */
 	void (*sta_add_debugfs)(struct ieee80211_hw *, struct ieee80211_vif *, struct ieee80211_sta *, struct dentry *);
@@ -1396,6 +1429,14 @@ ieee80211_vif_is_mesh(struct ieee80211_vif *vif)
 /* Receive functions (air/driver to mac80211/net80211). */
 
 
+/* (the layer has no account of how long the frames on their way take) */
+static __inline uint32_t
+ieee80211_txq_aql_pending(struct ieee80211_hw *hw, struct ieee80211_txq *txq)
+{
+
+	return (0);
+}
+
 static __inline void
 ieee80211_rx_napi(struct ieee80211_hw *hw, struct ieee80211_sta *sta,
     struct sk_buff *skb, struct napi_struct *napi)
@@ -1405,11 +1446,11 @@ ieee80211_rx_napi(struct ieee80211_hw *hw, struct ieee80211_sta *sta,
 }
 
 static __inline void
-ieee80211_rx_list(struct ieee80211_hw *hw, struct ieee80211_sta *sta,
+ieee80211_rx_list(struct ieee80211_hw *hw, struct ieee80211_link_sta *link_sta,
     struct sk_buff *skb, struct list_head *list)
 {
 
-	linuxkpi_ieee80211_rx(hw, skb, sta, NULL, list);
+	linuxkpi_ieee80211_rx(hw, skb, link_sta ? link_sta->sta : NULL, NULL, list);
 }
 
 static __inline void

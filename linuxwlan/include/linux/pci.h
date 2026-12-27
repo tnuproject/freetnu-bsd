@@ -84,6 +84,9 @@ typedef int pci_ers_result_t;
 #define PCI_ERS_RESULT_RECOVERED	2
 #define PCI_ERS_RESULT_DISCONNECT	3
 typedef int pci_channel_state_t;
+#define pci_channel_io_normal		1
+#define pci_channel_io_frozen		2
+#define pci_channel_io_perm_failure	3
 struct pci_error_handlers {
 	pci_ers_result_t (*error_detected)(struct pci_dev *, pci_channel_state_t);
 	pci_ers_result_t (*slot_reset)(struct pci_dev *);
@@ -157,6 +160,7 @@ int	lx_pci_register(struct pci_driver *);
 #define PCIE_LINK_STATE_CLKPM	4
 
 int	pci_enable_device(struct pci_dev *);
+#define pci_enable_device_mem(p)	pci_enable_device(p)
 void	pci_disable_device(struct pci_dev *);
 void	pci_set_master(struct pci_dev *);
 void	pci_clear_master(struct pci_dev *);

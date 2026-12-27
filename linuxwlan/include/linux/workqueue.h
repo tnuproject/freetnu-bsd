@@ -82,6 +82,7 @@ bool	flush_delayed_work(struct delayed_work *);
 #define queue_work_on(c, q, w)		queue_work(q, w)
 #define disable_work_sync(w)		cancel_work_sync(w)
 #define enable_work(w)			do { } while (0)
+#define enable_delayed_work(d)		do { } while (0)
 #define disable_delayed_work_sync(d)	cancel_delayed_work_sync(d)
 #define flush_scheduled_work()		flush_workqueue(system_wq)
 

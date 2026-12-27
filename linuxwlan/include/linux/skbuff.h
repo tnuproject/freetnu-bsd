@@ -208,15 +208,17 @@ __skb_grow(struct sk_buff *s, unsigned int n)
 	return (0);
 }
 static inline int
-skb_pad(struct sk_buff *s, int n)
+__skb_pad(struct sk_buff *s, int n, bool free_on_error)
 {
 	if (skb_tailroom(s) < n && pskb_expand_head(s, 0, n - skb_tailroom(s), 0) != 0) {
-		kfree_skb(s);
+		if (free_on_error)
+			kfree_skb(s);
 		return (-ENOMEM);
 	}
 	memset(skb_tail_pointer(s), 0, n);
 	return (0);
 }
+#define skb_pad(s, n)		__skb_pad(s, n, true)
 static inline int
 skb_put_padto(struct sk_buff *s, unsigned int n)
 {
