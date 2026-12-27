@@ -1575,6 +1575,9 @@ ieee80211_end_scan(struct ifnet *ifp)
 	    ic->ic_opmode == IEEE80211_M_STA &&
 	    ic->ic_state == IEEE80211_S_RUN);
 
+#ifdef __FreeTNU__
+	ic->ic_scans++;
+#endif
 	if (ifp->if_flags & IFF_DEBUG)
 		printf("%s: end %s scan\n", ifp->if_xname,
 		    bgscan ? "background" :

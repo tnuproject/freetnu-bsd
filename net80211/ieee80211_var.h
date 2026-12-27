@@ -364,6 +364,8 @@ struct ieee80211com {
 	u_int8_t		ic_sae_failed;	/* times, not by the key */
 	u_int8_t		ic_refused;	/* times the key was wrong */
 	int			ic_mbps;	/* FreeTNU: what the last frame came at, or 0 */
+	u_int32_t		ic_scans;	/* how many scans came to their end */
+	u_int32_t		ic_assocs;	/* how often it was let in anywhere */
 #endif
 
 	TAILQ_HEAD(, ieee80211_pmk) ic_pmksa;	/* PMKSA cache */

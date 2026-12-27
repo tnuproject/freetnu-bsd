@@ -39,6 +39,11 @@ struct freetnu_if {
 	uint8_t			 fi_pt[64];
 	uint8_t			 fi_pass[64];
 	int			 fi_pass_len;
+	/* 802.1X: no key yet, a program finds it out with the network */
+	int			 fi_eap;
+	int			 fi_pmk_new;
+	uint8_t			 fi_pmk[32];
+	uint8_t			 fi_pmk_bssid[6];
 };
 
 int	freetnu_wlan_is(struct ifnet *);

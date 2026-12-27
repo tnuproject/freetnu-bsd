@@ -50,11 +50,17 @@ struct freetnu_wlan_node {
 	uint8_t		 n_rsn;
 	uint8_t		 n_privacy;
 	/* of the station itself: how it is or will be joined, as in n_rsn
-	 * (6: WPA2 with SHA-256) */
+	 * (6: WPA2 with SHA-256; 8: 802.1X, 12: with SHA-256) */
 	uint8_t		 n_akm;
 	uint8_t		 n_refused;	/* times the password was wrong */
 	uint8_t		 n_mfp;		/* the card can do WPA3 */
 	uint16_t	 n_intval;
+	uint16_t	 n_freq;	/* MHz */
+	uint16_t	 n_capinfo;
+	uint32_t	 n_scans;	/* of the station: scans that ended */
+	uint32_t	 n_assocs;	/* ... and how often it was let in */
+	uint8_t		 n_ie_len;	/* the RSN element, without its head */
+	uint8_t		 n_ie[95];
 };
 
 /* Called from Rust. */
@@ -62,7 +68,10 @@ int	freetnu_wlan_state(struct freetnu_if *, struct freetnu_wlan_node *);
 int	freetnu_wlan_nodes(struct freetnu_if *, struct freetnu_wlan_node *,
 	    int);
 void	freetnu_wlan_join(struct freetnu_if *, const uint8_t *, size_t,
-	    const uint8_t *, const uint8_t *, const uint8_t *, size_t);
+	    const uint8_t *, const uint8_t *, const uint8_t *, size_t, int);
+void	freetnu_wlan_pmk(struct freetnu_if *, const uint8_t *,
+	    const uint8_t *);
+int	freetnu_wlan_channels(struct freetnu_if *, uint16_t *, int);
 void	freetnu_wlan_leave(struct freetnu_if *);
 int	freetnu_wlan_count(struct freetnu_if *, int, const char **,
 	    uint32_t *);
@@ -110,8 +119,16 @@ freetnu_wlan_node(struct ieee80211com *ic, const struct ieee80211_node *ni,
 	memcpy(n->n_bssid, ni->ni_bssid, sizeof(n->n_bssid));
 	n->n_ssid_len = MIN(ni->ni_esslen, sizeof(n->n_ssid));
 	memcpy(n->n_ssid, ni->ni_essid, n->n_ssid_len);
-	if (ni->ni_chan != NULL && ni->ni_chan != IEEE80211_CHAN_ANYC)
+	if (ni->ni_chan != NULL && ni->ni_chan != IEEE80211_CHAN_ANYC) {
 		n->n_channel = ieee80211_chan2ieee(ic, ni->ni_chan);
+		n->n_freq = ni->ni_chan->ic_freq;
+	}
+	n->n_capinfo = ni->ni_capinfo;
+	if (ni->ni_rsnie != NULL && ni->ni_rsnie[0] == IEEE80211_ELEMID_RSN &&
+	    ni->ni_rsnie[1] <= sizeof(n->n_ie)) {
+		n->n_ie_len = ni->ni_rsnie[1];
+		memcpy(n->n_ie, &ni->ni_rsnie[2], n->n_ie_len);
+	}
 	n->n_dbm = freetnu_wlan_dbm(ic, ni);
 	n->n_privacy = (ni->ni_capinfo & IEEE80211_CAPINFO_PRIVACY) != 0;
 	n->n_intval = ni->ni_intval;
@@ -172,8 +189,13 @@ freetnu_wlan_state(struct freetnu_if *fi, struct freetnu_wlan_node *n)
 			n->n_akm =
 			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_SAE ? 4 :
 			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_SHA256_PSK ?
-			    6 : 2;
+			    6 :
+			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_8021X ? 8 :
+			    ic->ic_bss->ni_rsnakms ==
+			    IEEE80211_AKM_SHA256_8021X ? 12 : 2;
 	}
+	n->n_scans = ic->ic_scans;
+	n->n_assocs = ic->ic_assocs;
 	n->n_refused = ic->ic_refused;
 	n->n_mfp = (ic->ic_caps & IEEE80211_C_MFP) != 0;
 	/* associated, but the keys are not agreed on yet: 5 */
@@ -240,11 +262,13 @@ freetnu_wlan_count(struct freetnu_if *fi, int i, const char **name,
 /*
  * `psk`: 32 bytes, or NULL for an open network. `pt`: 64 bytes, what WPA3
  * makes its password element from, or NULL if it cannot be used; `pass`: the
- * password itself, for access points that need it.
+ * password itself, for access points that need it. `eap`: a network of a
+ * company, where freetnu_wlan_pmk() brings the key later.
  */
 void
 freetnu_wlan_join(struct freetnu_if *fi, const uint8_t *ssid, size_t len,
-    const uint8_t *psk, const uint8_t *pt, const uint8_t *pass, size_t plen)
+    const uint8_t *psk, const uint8_t *pt, const uint8_t *pass, size_t plen,
+    int eap)
 {
 	if (fi->fi_dead || len > sizeof(fi->fi_ssid))
 		return;
@@ -264,16 +288,51 @@ freetnu_wlan_join(struct freetnu_if *fi, const uint8_t *ssid, size_t len,
 		memcpy(fi->fi_pass, pass, plen);
 		fi->fi_pass_len = plen;
 	}
+	fi->fi_eap = eap;
+	fi->fi_pmk_new = 0;
+	explicit_bzero(fi->fi_pmk, sizeof(fi->fi_pmk));
 	fi->fi_wlan_changed = 1;
 	fi->fi_tries = 0;
 	task_add(systq, &fi->fi_task);
+}
+
+/* The key that 802.1X came to with this access point. */
+void
+freetnu_wlan_pmk(struct freetnu_if *fi, const uint8_t *bssid,
+    const uint8_t *pmk)
+{
+	if (fi->fi_dead || !fi->fi_eap)
+		return;
+	memcpy(fi->fi_pmk, pmk, sizeof(fi->fi_pmk));
+	memcpy(fi->fi_pmk_bssid, bssid, sizeof(fi->fi_pmk_bssid));
+	fi->fi_pmk_new = 1;
+	task_add(systq, &fi->fi_task);
+}
+
+/* The channels that the card may use: MHz, + 0x8000 where it only listens. */
+int
+freetnu_wlan_channels(struct freetnu_if *fi, uint16_t *freq, int max)
+{
+	struct ieee80211com *ic = (void *)fi->fi_ifp;
+	int i, n = 0;
+
+	if (fi->fi_dead)
+		return (0);
+	for (i = 0; i <= IEEE80211_CHAN_MAX && n < max; i++) {
+		if (ic->ic_channels[i].ic_flags == 0)
+			continue;
+		freq[n++] = ic->ic_channels[i].ic_freq |
+		    (ic->ic_channels[i].ic_flags & IEEE80211_CHAN_PASSIVE ?
+		    0x8000 : 0);
+	}
+	return (n);
 }
 
 void
 freetnu_wlan_leave(struct freetnu_if *fi)
 {
 	fi->fi_scan_until = 0;
-	freetnu_wlan_join(fi, NULL, 0, NULL, NULL, NULL, 0);
+	freetnu_wlan_join(fi, NULL, 0, NULL, NULL, NULL, 0, 0);
 }
 
 int
@@ -301,6 +360,7 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	struct ieee80211_wpapsk psk;
 	struct ieee80211_wpasae sae;
 	struct ieee80211_wpaparams wpa;
+	struct ieee80211_pmk *pmk;
 	struct ifreq ifr;
 	int left;
 
@@ -323,6 +383,17 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	/* `wlandebug`: why each network is taken or passed over, and frames */
 	if (freetnu_option("wlandebug"))
 		ifp->if_flags |= IFF_DEBUG;
+
+	if (fi->fi_pmk_new && !fi->fi_wlan_changed) {
+		/* as SIOCS80211KEYAVAIL and SIOCS80211KEYRUN */
+		fi->fi_pmk_new = 0;
+		(void)ieee80211_pmksa_add(ic, IEEE80211_AKM_8021X,
+		    fi->fi_pmk_bssid, fi->fi_pmk, 0);
+		(void)ieee80211_pmksa_add(ic, IEEE80211_AKM_SHA256_8021X,
+		    fi->fi_pmk_bssid, fi->fi_pmk, 0);
+		explicit_bzero(fi->fi_pmk, sizeof(fi->fi_pmk));
+		(void)ieee80211_keyrun(ic, fi->fi_pmk_bssid);
+	}
 
 	if (!fi->fi_wlan_changed)
 		return;
@@ -352,6 +423,26 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	ic->ic_sae_failed = 0;
 	ic->ic_refused = 0;
 
+	/* keys of another user of the same network */
+	while ((pmk = TAILQ_FIRST(&ic->ic_pmksa)) != NULL) {
+		TAILQ_REMOVE(&ic->ic_pmksa, pmk, pmk_next);
+		explicit_bzero(pmk, sizeof(*pmk));
+		free(pmk, M_DEVBUF, sizeof(*pmk));
+	}
+
+	if (fi->fi_ssid_len != 0 && fi->fi_eap) {
+		memset(&wpa, 0, sizeof(wpa));
+		wpa.i_enabled = 1;
+		wpa.i_protos = IEEE80211_WPA_PROTO_WPA2;
+		wpa.i_akms = IEEE80211_WPA_AKM_8021X;
+		if (ic->ic_caps & IEEE80211_C_MFP)
+			wpa.i_akms |= IEEE80211_WPA_AKM_SHA256_8021X;
+		if (ieee80211_ioctl(ifp, SIOCS80211WPAPARMS, (caddr_t)&wpa) ==
+		    ENODEV)
+			printf("%s: this card cannot do WPA2\n",
+			    ifp->if_xname);
+		return;
+	}
 	if (fi->fi_ssid_len == 0 || !fi->fi_has_psk)
 		return;
 

@@ -1178,6 +1178,23 @@ ieee80211_enqueue_data(struct ieee80211com *ic, struct mbuf *m,
 			if (ifp->if_bpf && m1 == NULL)
 				bpf_mtap(ifp->if_bpf, m, BPF_DIRECTION_IN);
 #endif
+#ifdef __FreeTNU__
+			/*
+			 * What a company's network asks for (EAP) is for
+			 * wpa_supplicant, which listens on the interface.
+			 */
+			if (ieee80211_is_8021x_akm(ni->ni_rsnakms) &&
+			    m->m_pkthdr.len >= sizeof(*eh) + 4) {
+				u_int8_t type;
+
+				m_copydata(m, sizeof(*eh) + 1, 1, &type);
+				if (type != EAPOL_KEY) {
+					ifp->if_ipackets--;
+					ml_enqueue(ml, m);
+					return;
+				}
+			}
+#endif
 			ieee80211_eapol_key_input(ic, m, ni);
 		} else {
 			ml_enqueue(ml, m);
