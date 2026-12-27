@@ -15,6 +15,7 @@ typedef uint16_t __sum16;
 #endif
 #define struct_group(name, ...) union { struct { __VA_ARGS__ }; struct { __VA_ARGS__ } name; }
 #define struct_group_attr(name, attrs, ...) union { struct { __VA_ARGS__ } attrs; struct { __VA_ARGS__ } attrs name; }
+#define __must_hold(l)
 #include <linux/list.h>
 #include <linux/spinlock.h>
 #define spin_lock_init(l)	mtx_init(l, IPL_TTY)
@@ -31,6 +32,8 @@ typedef uint16_t __sum16;
 #define usecs_to_jiffies(x)	((unsigned long)(((uint64_t)(x) * hz + 999999) / 1000000))
 #include <linux/iopoll.h>
 #include <linux/slab.h>
+#include <linux/mm.h>
+#define kvmemdup(p, n, g)	kmemdup(p, n, g)
 #include <linux/leds.h>
 #include <linux/module.h>
 #include <linux/bitops.h>

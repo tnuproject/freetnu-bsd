@@ -111,6 +111,7 @@ int	lx_pci_register(struct pci_driver *);
 #define PCI_D2			2
 #define PCI_D3hot		3
 #define PCI_D3cold		4
+#define PCI_VENDOR_ID		PCI_ID_REG
 #define PCI_COMMAND		PCI_COMMAND_STATUS_REG
 #define PCI_COMMAND_INTX_DISABLE PCI_COMMAND_INTERRUPT_DISABLE
 #define PCI_COMMAND_MASTER	PCI_COMMAND_MASTER_ENABLE

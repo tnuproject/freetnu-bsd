@@ -130,6 +130,8 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	m->wiphy.rts_threshold = m->wiphy.frag_threshold = (uint32_t)-1;
 	m->wiphy.retry_short = 7;
 	m->wiphy.retry_long = 4;
+	m->hw.conf.short_frame_max_tx_count = m->wiphy.retry_short;
+	m->hw.conf.long_frame_max_tx_count = m->wiphy.retry_long;
 	INIT_LIST_HEAD(&m->wiphy.wdev_list);
 	INIT_LIST_HEAD(&m->works);
 	INIT_WORK(&m->works_run, works_run);
@@ -796,6 +798,7 @@ queues_run(struct work_struct *w)
 }
 
 void linuxkpi_ieee80211_stop_queue(struct ieee80211_hw *hw, int q) { hw_m(hw)->stopped |= 1UL << q; }
+int linuxkpi_ieee80211_queue_stopped(struct ieee80211_hw *hw, int q) { return ((hw_m(hw)->stopped >> q) & 1); }
 void linuxkpi_ieee80211_stop_queues(struct ieee80211_hw *hw) { hw_m(hw)->stopped = ~0UL; }
 
 void

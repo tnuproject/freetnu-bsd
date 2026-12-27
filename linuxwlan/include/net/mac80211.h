@@ -71,6 +71,8 @@ enum ieee80211_hw_conf_changed_flags {
 	IEEE80211_CONF_CHANGE_PS		= BIT(2),
 	IEEE80211_CONF_CHANGE_MONITOR		= BIT(3),
 	IEEE80211_CONF_CHANGE_POWER		= BIT(4),
+	IEEE80211_CONF_CHANGE_LISTEN_INTERVAL	= BIT(5),
+	IEEE80211_CONF_CHANGE_RETRY_LIMITS	= BIT(6),
 };
 
 #define	CFG80211_TESTMODE_CMD(_x)	/* XXX TODO */
@@ -424,6 +426,7 @@ struct ieee80211_conf {
 	int					dynamic_ps_timeout;
 	int					power_level;
 	uint32_t				listen_interval;
+	uint8_t					long_frame_max_tx_count, short_frame_max_tx_count;
 	bool					radar_enabled;
 	enum ieee80211_hw_conf_flags		flags;
 	struct cfg80211_chan_def		chandef;
@@ -924,6 +927,11 @@ struct ieee80211_tx_info {
 			uint8_t				flags;
 			void				*status_driver_data[16 / sizeof(void *)];		/* XXX TODO */
 		} status;
+		struct {
+			struct ieee80211_tx_rate	driver_rates[4];	/* (they stay as they are) */
+			uint8_t				pad[8];			/* (what the status says after them) */
+			void				*rate_driver_data[3];
+		};
 #define	IEEE80211_TX_INFO_DRIVER_DATA_SIZE	40
 		void					*driver_data[IEEE80211_TX_INFO_DRIVER_DATA_SIZE / sizeof(void *)];
 	};
@@ -1218,6 +1226,7 @@ void linuxkpi_ieee80211_stop_queues(struct ieee80211_hw *);
 void linuxkpi_ieee80211_wake_queues(struct ieee80211_hw *);
 void linuxkpi_ieee80211_stop_queue(struct ieee80211_hw *, int);
 void linuxkpi_ieee80211_wake_queue(struct ieee80211_hw *, int);
+int linuxkpi_ieee80211_queue_stopped(struct ieee80211_hw *, int);
 void linuxkpi_ieee80211_purge_tx_queue(struct ieee80211_hw *, struct sk_buff_head *);
 void linuxkpi_ieee80211_stop_tx_ba(struct ieee80211_sta *, uint8_t);
 bool linuxkpi_ieee80211_tx_prepare_skb(struct ieee80211_hw *, struct ieee80211_vif *, struct sk_buff *, int, struct ieee80211_sta **);
@@ -1451,6 +1460,12 @@ static inline void
 ieee80211_stop_queue(struct ieee80211_hw *hw, int qnum)
 {
 	linuxkpi_ieee80211_stop_queue(hw, qnum);
+}
+
+static inline int
+ieee80211_queue_stopped(struct ieee80211_hw *hw, int qnum)
+{
+	return (linuxkpi_ieee80211_queue_stopped(hw, qnum));
 }
 
 static inline void
@@ -2658,6 +2673,12 @@ ieee80211_vif_nan_started(struct ieee80211_vif *vif)
 }
 
 #if defined(__FreeTNU__)
+static inline struct ieee80211_rate *
+ieee80211_get_tx_rate(const struct ieee80211_hw *hw, const struct ieee80211_tx_info *c)
+{
+	return (c->control.rates[0].idx < 0 ? NULL : &hw->wiphy->bands[c->band]->bitrates[c->control.rates[0].idx]);
+}
+
 /* The rate of the frame that asks for silence before this one. */
 static inline const struct ieee80211_rate *
 ieee80211_get_rts_cts_rate(const struct ieee80211_hw *hw, const struct ieee80211_tx_info *c)

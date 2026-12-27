@@ -36,6 +36,7 @@ void	lx_printk(const char *, ...);
 #define pr_info(f, ...)		lx_printk(KERN_INFO pr_fmt(f), ##__VA_ARGS__)
 #define pr_debug(f, ...)	lx_printk(KERN_DEBUG pr_fmt(f), ##__VA_ARGS__)
 #define pr_cont(f, ...)		lx_printk(KERN_CONT f, ##__VA_ARGS__)
+#define no_printk(f, ...)	({ if (0) lx_printk(f, ##__VA_ARGS__); 0; })
 #define printk_once(...)	({ static int o_; if (!o_) { o_ = 1; lx_printk(__VA_ARGS__); } })
 #define pr_warn_once(f, ...)	printk_once(KERN_WARNING pr_fmt(f), ##__VA_ARGS__)
 #define pr_info_once(f, ...)	printk_once(KERN_INFO pr_fmt(f), ##__VA_ARGS__)
