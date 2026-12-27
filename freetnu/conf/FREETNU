@@ -18,6 +18,9 @@ nofile		dev/firmload.c
 # USB: OpenBSD's transfers and drivers on FreeTNU's xHCI (freetnu/usb.c)
 nofile		dev/usb/usb.c
 nofile		dev/usb/uhub.c
+# SCSI: disks go to FreeTNU's block layer (freetnu/sd.c)
+files		scsi/files.scsi
+nofile		scsi/sd.c
 
 mainbus0	at root
 pci*		at mainbus0
@@ -72,6 +75,25 @@ aq*		at pci?		# Aquantia aQtion Ethernet
 igc*		at pci?		# Intel I225 Ethernet
 ngbe*		at pci?		# WangXun WX1860 Ethernet
 de*		at pci?		# DC21X4X-based ethernet
+# Disk controllers: RAID, SAS and SCSI adapters, virtual machines, UFS. (SATA,
+# IDE, NVMe, SD cards, USB and virtio have drivers in Rust.)
+mfii*		at pci?		# LSI MegaRAID SAS Fusion RAID
+mfi*		at pci?		# LSI MegaRAID SAS RAID
+mpii*		at pci?		# LSI Logic Message Passing Interface II
+mpi*		at pci?		# LSI Logic Message Passing Interface
+arc*		at pci?		# Areca SATA RAID
+ciss*		at pci?		# HP Smart ARRAY 5/6 RAID
+ami*		at pci?		# AMI MegaRAID
+twe*		at pci?		# 3ware Escalade RAID
+vmwpvs*		at pci?		# VMware ParaVirtual SCSI
+ufshci*		at pci?		# UFS Host Controller Interface
+siop*		at pci?		# Symbios/NCR 53C8xx
+ahc*		at pci?		# Adaptec 2940 and other aic7xxx
+ahd*		at pci?		# Adaptec 29320 and other aic79xx
+
+scsibus*	at scsi?
+sd*		at scsibus?	# SCSI disks
+
 # Wireless: every driver OpenBSD has for PCI. Above them net80211(9), also
 # OpenBSD's; freetnu/if_wlan.c joins networks for the `wifi` command.
 ipw*		at pci?		# Intel PRO/Wireless 2100
