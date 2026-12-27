@@ -1666,3 +1666,31 @@ include/soc/tegra/fuse.h own
 include/soc/tegra/pmc.h own
 include/uapi/drm/nouveau_drm.h
 nouveau/freetnu.c own
+include/uapi/drm/virtgpu_drm.h
+include/uapi/linux/virtio_config.h
+include/uapi/linux/virtio_gpu.h
+include/uapi/linux/virtio_ids.h
+include/uapi/linux/virtio_pci.h
+include/uapi/linux/virtio_ring.h
+virtio/virtgpu_display.c
+virtio/virtgpu_drv.h
+virtio/virtgpu_fence.c
+virtio/virtgpu_gem.c
+virtio/virtgpu_ioctl.c
+virtio/virtgpu_kms.c
+virtio/virtgpu_object.c
+virtio/virtgpu_plane.c
+virtio/virtgpu_submit.c
+virtio/virtgpu_vq.c
+include/drm/drm_gem_shmem_helper.h own
+include/drm/virtgpu_drm.h own
+include/freetnu_virtio.h own
+include/linux/virtio.h own
+include/linux/virtio_config.h own
+include/linux/virtio_dma_buf.h own
+include/linux/virtio_gpu.h own
+include/linux/virtio_ids.h own
+include/linux/virtio_ring.h own
+include/linux/virtio_types.h own
+virtio/virtgpu_trace.h own
+virtio_gpu.build own

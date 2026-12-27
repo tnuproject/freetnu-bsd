@@ -1,0 +1,15 @@
+# The driver image `virtio_gpu`, for tools/mkdrm.py: Linux's virtio-gpu, the display (and
+# with virgl the 3D) of a virtual machine. Paths below kernel/compat/bsd.
+include fromlinux/include
+include fromlinux/virtio
+without -DI915
+flag -include freetnu_virtio.h
+file fromlinux/virtio/virtgpu_display.c
+file fromlinux/virtio/virtgpu_fence.c
+file fromlinux/virtio/virtgpu_gem.c
+file fromlinux/virtio/virtgpu_ioctl.c
+file fromlinux/virtio/virtgpu_kms.c
+file fromlinux/virtio/virtgpu_object.c
+file fromlinux/virtio/virtgpu_plane.c
+file fromlinux/virtio/virtgpu_submit.c
+file fromlinux/virtio/virtgpu_vq.c
