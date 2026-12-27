@@ -73,20 +73,16 @@ static void rtw8814a_read_amplifier_type(struct rtw_dev *rtwdev)
 static void rtw8814a_read_rf_type(struct rtw_dev *rtwdev,
 				  struct rtw8814a_efuse *map)
 {
-#if IS_ENABLED(CONFIG_RTW88_USB)
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
-#endif
 	struct rtw_hal *hal = &rtwdev->hal;
 
 	switch (map->trx_antenna_option) {
 	case 0xff: /* 4T4R */
 	case 0xee: /* 3T3R */
-#if IS_ENABLED(CONFIG_RTW88_USB)
 		if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB &&
 		    rtwusb->udev->speed != USB_SPEED_SUPER)
 			hal->rf_type = RF_2T2R;
 		else
-#endif
 			hal->rf_type = RF_3T3R;
 
 		break;
@@ -385,20 +381,16 @@ static void rtw8814ae_enable_rf_1_2v(struct rtw_dev *rtwdev)
 
 static int rtw8814a_mac_init(struct rtw_dev *rtwdev)
 {
-#if IS_ENABLED(CONFIG_RTW88_USB)
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
-#endif
 
 	rtw_write16(rtwdev, REG_CR,
 		    MAC_TRX_ENABLE | BIT_MAC_SEC_EN | BIT_32K_CAL_TMR_EN);
 
 	rtw_load_table(rtwdev, rtwdev->chip->mac_tbl);
 
-#if IS_ENABLED(CONFIG_RTW88_USB)
 	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB)
 		rtw_write8(rtwdev, REG_AUTO_LLT_V1 + 3,
 			   rtwdev->chip->usb_tx_agg_desc_num << 1);
-#endif
 
 	rtw_write32(rtwdev, REG_HIMR0, 0);
 	rtw_write32(rtwdev, REG_HIMR1, 0);
@@ -408,7 +400,8 @@ static int rtw8814a_mac_init(struct rtw_dev *rtwdev)
 	rtw_write16(rtwdev, REG_RETRY_LIMIT, 0x3030);
 
 	rtw_write16(rtwdev, REG_RXFLTMAP0, 0xffff);
-	rtw_write16(rtwdev, REG_RXFLTMAP1, 0x0400);
+	rtwdev->hal.rxfltmap1 = 0x0400;
+	rtw_write16(rtwdev, REG_RXFLTMAP1, rtwdev->hal.rxfltmap1);
 	rtw_write16(rtwdev, REG_RXFLTMAP2, 0xffff);
 
 	rtw_write8(rtwdev, REG_MAX_AGGR_NUM, 0x36);
@@ -445,7 +438,6 @@ static int rtw8814a_mac_init(struct rtw_dev *rtwdev)
 	rtw_write32(rtwdev, REG_FAST_EDCA_VOVI_SETTING, 0x08070807);
 	rtw_write32(rtwdev, REG_FAST_EDCA_BEBK_SETTING, 0x08070807);
 
-#if IS_ENABLED(CONFIG_RTW88_USB)
 	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB &&
 	    rtwusb->udev->speed == USB_SPEED_SUPER) {
 		/* Disable U1/U2 Mode to avoid 2.5G spur in USB3.0. */
@@ -455,9 +447,7 @@ static int rtw8814a_mac_init(struct rtw_dev *rtwdev)
 
 		rtw_write8_clr(rtwdev, REG_SW_AMPDU_BURST_MODE_CTRL,
 			       BIT_PRE_TX_CMD);
-	} else
-#endif
-	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_PCIE) {
+	} else if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_PCIE) {
 		rtw8814ae_enable_rf_1_2v(rtwdev);
 
 		/* Force the antenna b to wifi. */

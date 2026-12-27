@@ -1,8 +1,6 @@
 # What tools/wlan_sync.py takes from where.
 # FreeBSD's main branch, commit d5566a3f000eddbfbeb8e0a08a700c9e774e811f
 from freebsd freebsd-src
-# (left out: lamps, waking the machine from sleep, SDIO cards and FreeBSD's own files)
-dir rtw88 freebsd sys/contrib/dev/rtw88 -led.c -wow.c -lkpi_rtw88_pm.c -sdio.c -rtw8723cs.c -rtw8723ds.c -rtw8821cs.c -rtw8822bs.c -rtw8822cs.c
 dir rtw89 freebsd sys/contrib/dev/rtw89 -wow.c -lkpi_rtw89_pm.c
 # (left out: other buses than PCI, lamps, waking from sleep, what is only for testing)
 dir ath/ath10k freebsd sys/contrib/dev/athk/ath10k -ahb.c -sdio.c -sdio.h -snoc.c -snoc.h -qmi.c -qmi.h -qmi_wlfw_v01.c -qmi_wlfw_v01.h -leds.c -wow.c -testmode.c -spectral.c -thermal.c -coredump.c -debugfs_sta.c -trace.c -usb.c -usb.h -fwlog.c
@@ -18,3 +16,7 @@ dir mt76/mt7603 linux drivers/net/wireless/mediatek/mt76/mt7603 -debugfs.c -soc.
 dir mt76/mt7615 linux drivers/net/wireless/mediatek/mt76/mt7615 -debugfs.c -sdio.c -sdio_mcu.c -usb.c -usb_mcu.c -usb_sdio.c -soc.c -testmode.c -trace.c
 dir mt76/mt7921 linux drivers/net/wireless/mediatek/mt76/mt7921 -debugfs.c -sdio.c -sdio_mac.c -sdio_mcu.c -testmode.c
 dir mt76/mt7925 linux drivers/net/wireless/mediatek/mt76/mt7925 -debugfs.c -testmode.c
+# Linux 7.4, commit 87b69755cfd30f028f8f8822a7f1ea88036f7d88
+from linux-v7.4 linux-wlan v7.4
+# (left out: lamps, waking the machine from sleep, SDIO cards)
+dir rtw88 linux-v7.4 drivers/net/wireless/realtek/rtw88 -led.c -wow.c -sdio.c -rtw8723bs.c -rtw8723cs.c -rtw8723ds.c -rtw8821cs.c -rtw8822bs.c -rtw8822cs.c
