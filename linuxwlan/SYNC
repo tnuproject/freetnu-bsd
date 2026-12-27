@@ -19,3 +19,8 @@ dir mt76/mt7603 linux74 drivers/net/wireless/mediatek/mt76/mt7603 -debugfs.c -so
 dir mt76/mt7615 linux74 drivers/net/wireless/mediatek/mt76/mt7615 -debugfs.c -sdio.c -sdio_mcu.c -usb.c -usb_mcu.c -usb_sdio.c -soc.c -testmode.c -trace.c
 dir mt76/mt7921 linux74 drivers/net/wireless/mediatek/mt76/mt7921 -debugfs.c -sdio.c -sdio_mac.c -sdio_mcu.c -testmode.c
 dir mt76/mt7925 linux74 drivers/net/wireless/mediatek/mt76/mt7925 -debugfs.c -testmode.c -nan.c
+# (left out: lamps, which are under the GPL alone; what debugfs shows and tracing. The bus below it, bcma, is under the GPL too: own/brcmsmac is ours)
+dir brcmsmac linux drivers/net/wireless/broadcom/brcm80211/brcmsmac -led.c -debug.c -brcms_trace_events.c
+dir brcmsmac/phy linux drivers/net/wireless/broadcom/brcm80211/brcmsmac/phy
+dir brcmsmac/brcmutil linux drivers/net/wireless/broadcom/brcm80211/brcmutil
+dir brcmsmac/include linux drivers/net/wireless/broadcom/brcm80211/include
