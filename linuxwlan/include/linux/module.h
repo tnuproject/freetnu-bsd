@@ -25,6 +25,7 @@ struct module;
 #define __init
 #define __exit
 #define symbol_put(x)			do { } while (0)
+#define request_module_nowait(f, n)	(printf("wlan: a card that needs the driver \"%s\", which is not here\n", n), 0)
 static inline bool try_module_get(struct module *m) { return (true); }
 static inline void module_put(struct module *m) { }
 

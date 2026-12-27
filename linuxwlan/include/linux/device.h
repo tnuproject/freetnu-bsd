@@ -99,7 +99,8 @@ int	lx_ratelimit(void);
 #define device_property_read_u32(d, n, v) (-ENOENT)
 #define device_property_read_string(d, n, v) (-ENOENT)
 #define device_release_driver(d)	do { } while (0)
-#define device_reprobe(d)		0
+int	 lx_pci_again(struct device *);
+#define device_reprobe(d)		lx_pci_again(d)
 #define device_create_file(d, a)	0
 #define device_remove_file(d, a)	do { } while (0)
 #define get_device(d)			(d)

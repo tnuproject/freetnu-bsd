@@ -26,6 +26,10 @@ void		 dma_sync_single_for_device(struct device *, dma_addr_t, size_t, enum dma_
 void		*dmam_alloc_coherent(struct device *, size_t, dma_addr_t *, gfp_t);
 #define dma_map_single_attrs(d, p, n, w, a)	dma_map_single(d, p, n, w)
 #define dma_unmap_single_attrs(d, p, n, w, a)	dma_unmap_single(d, p, n, w)
+#define dma_map_page(d, p, o, n, w)	dma_map_single(d, (char *)page_address(p) + (o), n, w)
+#define dma_map_page_attrs(d, p, o, n, w, a) dma_map_page(d, p, o, n, w)
+#define dma_unmap_page(d, a, n, w)	dma_unmap_single(d, a, n, w)
+#define dma_unmap_page_attrs(d, a, n, w, x) dma_unmap_single(d, a, n, w)
 #define dma_zalloc_coherent	dma_alloc_coherent
 #define dmam_free_coherent(d, n, p, a) do { } while (0)
 #define dma_mapping_error(d, a)	((a) == DMA_MAPPING_ERROR ? -ENOMEM : 0)
@@ -47,4 +51,5 @@ dma_set_mask(struct device *d, u64 m)
 #define dma_unmap_len(p, a)			((p)->a)
 #define dma_unmap_len_set(p, a, v)		((p)->a = (v))
 
+#include <linux/dmapool.h>
 #endif

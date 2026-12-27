@@ -73,6 +73,16 @@ mallocarray(size_t nmemb, size_t size, int type, int flags)
 	return (malloc(size * nmemb, type, flags));
 }
 
+/* The size that was asked for (for Linux's krealloc()). */
+size_t
+freetnu_malloc_size(const void *addr)
+{
+	const struct mhdr *h = (const struct mhdr *)addr - 1;
+
+	KASSERT(h->mh_magic == MH_MAGIC);
+	return (h->mh_size);
+}
+
 void
 free(void *addr, int type, size_t freedsize)
 {

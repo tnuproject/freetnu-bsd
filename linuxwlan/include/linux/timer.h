@@ -26,6 +26,7 @@ mod_timer(struct timeout *t, unsigned long j)
 
 	return (!timeout_add(t, n < 1 ? 1 : n));
 }
+
 #define round_jiffies(j)		(j)
 #define round_jiffies_up(j)		(j)
 #define round_jiffies_relative(j)	(j)

@@ -19,6 +19,7 @@ void	freetnu_panic(const char *) __dead;
 /* memory */
 void	*freetnu_alloc(size_t size, size_t align);
 void	freetnu_free(void *, size_t size, size_t align);
+size_t	freetnu_malloc_size(const void *);	/* of a block from malloc(9) */
 void	*freetnu_low_alloc(size_t pages, size_t align_pages);
 void	freetnu_low_free(void *, size_t pages);
 void	freetnu_low_stats(size_t *total, size_t *used);

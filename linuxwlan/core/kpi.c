@@ -298,6 +298,31 @@ lx_ratelimit(void)
 	return (n++ < 10);
 }
 
+void *
+lx_krealloc(const void *o, size_t n, gfp_t f)
+{
+	size_t was = o != NULL ? freetnu_malloc_size(o) : 0;
+	void *p = kmalloc(n, f);
+
+	if (p == NULL)
+		return (NULL);
+	memcpy(p, o, min(was, n));
+	if (n > was && (f & __GFP_ZERO))
+		memset((char *)p + was, 0, n - was);
+	kfree(o);
+	return (p);
+}
+
+struct kmem_cache *
+lx_kmem_cache(size_t n)
+{
+	struct kmem_cache *c = kzalloc(sizeof(*c), GFP_KERNEL);
+
+	if (c != NULL)
+		c->size = n;
+	return (c);
+}
+
 /* ---- memory that goes with a device ---- */
 
 int
@@ -474,6 +499,13 @@ lx_request_firmware(const struct firmware **fwp, const char *name, struct device
 	if (f == NULL)
 		return (-ENOMEM);
 	error = freetnu_firmware(name, &f->mem, &f->len);
+	/* (Intel's: the collection of files has them in a directory of their own now) */
+	if (error != 0 && strncmp(name, "iwlwifi-", 8) == 0) {
+		char at[96];
+
+		snprintf(at, sizeof(at), "intel/iwlwifi/%s", name);
+		error = freetnu_firmware(at, &f->mem, &f->len);
+	}
 	if (error != 0) {
 		if (warn)
 			printf("%s: the firmware file %s is not there (error %d)\n",
@@ -499,20 +531,20 @@ release_firmware(const struct firmware *fw)
 	free(f, M_DEVBUF, sizeof(*f));
 }
 
-struct fw_later { struct work_struct work; char name[96]; struct device *d; void *arg; void (*then)(const struct firmware *, void *); };
+struct fw_later { struct work_struct work; char name[96]; struct device *d; int warn; void *arg; void (*then)(const struct firmware *, void *); };
 static void
 fw_later_run(struct work_struct *w)
 {
 	struct fw_later *l = container_of(w, struct fw_later, work);
 	const struct firmware *fw;
 
-	lx_request_firmware(&fw, l->name, l->d, 1);
+	lx_request_firmware(&fw, l->name, l->d, l->warn);
 	l->then(fw, l->arg);
 	kfree(l);
 }
 
 int
-lx_request_firmware_later(const char *name, struct device *d, void *arg, void (*then)(const struct firmware *, void *))
+lx_request_firmware_later(const char *name, struct device *d, int warn, void *arg, void (*then)(const struct firmware *, void *))
 {
 	struct fw_later *l = kzalloc(sizeof(*l), GFP_KERNEL);
 
@@ -520,6 +552,7 @@ lx_request_firmware_later(const char *name, struct device *d, void *arg, void (*
 		return (-ENOMEM);
 	strlcpy(l->name, name, sizeof(l->name));
 	l->d = d;
+	l->warn = warn;
 	l->arg = arg;
 	l->then = then;
 	INIT_WORK(&l->work, fw_later_run);

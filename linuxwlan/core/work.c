@@ -484,7 +484,7 @@ napi_complete_done(struct napi_struct *n, int done)
 
 /* ---- interrupts ---- */
 
-#define LX_IRQS	8
+#define LX_IRQS	24	/* (four cards with some vectors each) */
 static struct lx_irq {
 	void		*cookie;	/* of the bus */
 	irq_handler_t	 handler, thread;

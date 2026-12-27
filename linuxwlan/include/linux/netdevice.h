@@ -30,6 +30,7 @@ typedef int netdev_tx_t;
 #define NETIF_F_TSO	(1ULL << 5)
 #define NETIF_F_TSO6	(1ULL << 6)
 #define NETIF_F_HW_TC	(1ULL << 7)
+#define NETIF_F_HIGHDMA	(1ULL << 8)
 #define NETIF_F_CSUM_MASK (NETIF_F_IP_CSUM | NETIF_F_IPV6_CSUM | NETIF_F_HW_CSUM)
 #define NETIF_F_GSO_SOFTWARE 0
 
@@ -104,6 +105,7 @@ void	napi_synchronize(struct napi_struct *);
 #define rtnl_lock()			do { } while (0)
 #define rtnl_unlock()			do { } while (0)
 #define ASSERT_RTNL()			do { } while (0)
+#define netdev_rss_key_fill(p, n)	get_random_bytes(p, n)
 #define synchronize_net()		synchronize_rcu()
 
 /* Memory for buffers that arrive (page_frag, page_pool): core/skbuff.c. */
