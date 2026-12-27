@@ -50,6 +50,7 @@ int	freetnu_usb_done(void **cookie, int *code, uint32_t *actlen);
 void	freetnu_usb_claim(uint32_t uid, int iface);
 void	freetnu_usb_plain(uint32_t uid);
 void	freetnu_usb_reset(uint32_t uid);
+void	freetnu_wlan_card(uint32_t vendor, uint32_t product);
 
 /* Called from Rust. */
 void	freetnu_usb_intr(void);
@@ -76,6 +77,8 @@ struct freetnu_usb_softc {
 	struct usbd_bus	 sc_bus;	/* starts with the struct device */
 	LIST_HEAD(, freetnu_usb_dev) sc_devs;
 	uint32_t	 sc_attaching;	/* uid of the device being set up */
+	int		 sc_offer;	/* there are new drivers */
+	int		 sc_offering;
 };
 
 static struct freetnu_usb_softc *freetnu_usb;
@@ -401,6 +404,14 @@ freetnu_usb_transfer(struct usbd_xfer *xfer)
 	err = usb_insert_transfer(xfer);
 	if (err)
 		return (err);
+	/*
+	 * After an error usb_transfer_complete() takes the pipe for stopped,
+	 * though a callback may have started the next one: it is not to be
+	 * started twice.
+	 */
+	if (SIMPLEQ_FIRST(&pipe->queue) != xfer &&
+	    SIMPLEQ_FIRST(&pipe->queue)->status == USBD_IN_PROGRESS)
+		return (USBD_IN_PROGRESS);
 	err = freetnu_usb_xfer_start(SIMPLEQ_FIRST(&pipe->queue));
 	if (err != USBD_IN_PROGRESS && SIMPLEQ_FIRST(&pipe->queue) == xfer) {
 		SIMPLEQ_REMOVE_HEAD(&pipe->queue, next);
@@ -554,8 +565,13 @@ freetnu_usb_new(struct freetnu_usb_softc *sc, uint32_t uid, int speed)
 	LIST_INSERT_HEAD(&sc->sc_devs, ud, ud_list);
 
 	/* programs (usbfs) may have the interfaces no driver has taken */
-	if (dev->ndevs == 0)
+	if (dev->ndevs == 0) {
+		/* an image may have a driver: freetnu_usb_offer() then */
+		if (!sc->sc_offering)
+			freetnu_wlan_card(UGETW(dev->ddesc.idVendor),
+			    UGETW(dev->ddesc.idProduct));
 		return;
+	}
 	if (dev->ifaces == NULL) {
 		freetnu_usb_claim(uid, -1);
 		return;
@@ -600,6 +616,41 @@ freetnu_usb_gone(struct freetnu_usb_softc *sc, uint32_t uid)
 		    sc->sc_bus.bdev.dv_xname, uid);
 }
 
+/*
+ * A driver has been loaded: the devices that nobody has taken are looked at
+ * again, as if they had just been plugged in.
+ */
+int	freetnu_usb_offer(void);
+int
+freetnu_usb_offer(void)
+{
+	if (freetnu_usb == NULL)
+		return (0);
+	freetnu_usb->sc_offer = 1;
+	wakeup(&freetnu_usb->sc_devs);
+	return (0);
+}
+
+static void
+freetnu_usb_offer_all(struct freetnu_usb_softc *sc)
+{
+	struct freetnu_usb_dev *ud;
+	struct { uint32_t uid; int speed; } free[32];
+	int i, n = 0;
+
+	LIST_FOREACH(ud, &sc->sc_devs, ud_list)
+		if (ud->ud_port.device->ndevs == 0 && n < nitems(free)) {
+			free[n].uid = ud->ud_uid;
+			free[n++].speed = ud->ud_port.device->speed;
+		}
+	sc->sc_offering = 1;
+	for (i = 0; i < n; i++) {
+		freetnu_usb_gone(sc, free[i].uid);
+		freetnu_usb_new(sc, free[i].uid, free[i].speed);
+	}
+	sc->sc_offering = 0;
+}
+
 static void
 freetnu_usb_explore_thread(void *arg)
 {
@@ -616,6 +667,11 @@ freetnu_usb_explore_thread(void *arg)
 			freetnu_usb_gone(sc, uid);
 			break;
 		default:
+			if (sc->sc_offer) {
+				sc->sc_offer = 0;
+				freetnu_usb_offer_all(sc);
+				break;
+			}
 			/* the time limit is for a wake-up between the two */
 			tsleep_nsec(&sc->sc_devs, PWAIT, "usbdev",
 			    SEC_TO_NSEC(1));

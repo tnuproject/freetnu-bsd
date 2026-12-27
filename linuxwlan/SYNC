@@ -1,0 +1,6 @@
+# What tools/wlan_sync.py takes from where.
+# FreeBSD's main branch, commit d5566a3f000eddbfbeb8e0a08a700c9e774e811f
+from freebsd freebsd-src
+# (left out: lamps, waking the machine from sleep, SDIO cards and FreeBSD's own files)
+dir rtw88 freebsd sys/contrib/dev/rtw88 -led.c -wow.c -lkpi_rtw88_pm.c -sdio.c -rtw8723cs.c -rtw8723ds.c -rtw8821cs.c -rtw8822bs.c -rtw8822cs.c
+dir rtw89 freebsd sys/contrib/dev/rtw89 -wow.c -lkpi_rtw89_pm.c

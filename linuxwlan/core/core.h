@@ -1,0 +1,29 @@
+/* What the files of this directory know of each other. */
+#ifndef _LXWLAN_CORE_H
+#define _LXWLAN_CORE_H
+
+#include <sys/types.h>
+
+struct device;
+struct pci_driver;
+struct usb_driver;
+
+/* made by tools/mkwlan.py for each image */
+extern const char lx_family[];			/* "rtw88" */
+extern struct pci_driver *const lx_pci_drivers[];	/* NULL at the end */
+extern struct usb_driver *const lx_usb_drivers[];
+extern int (*const lx_inits[])(void);
+
+extern int lx_debug;
+int	lx_work_start(void);
+int	lx_irq_number(void);
+void	lx_irq_done(int);
+void	*lx_pci_irq(unsigned int, int (*)(void *), void *);
+void	 lx_pci_irq_off(void *);
+int	lx_pci_start(void);			/* how many devices were taken */
+int	lx_usb_start(void);
+struct dev_pm_ops;
+int	lx_net_power(struct device *, const struct dev_pm_ops *, int);
+void	lxn_power(struct device *, int);
+
+#endif
