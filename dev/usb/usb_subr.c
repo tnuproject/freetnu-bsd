@@ -630,8 +630,25 @@ usbd_set_config_no(struct usbd_device *dev, int no, int msg)
 	return (USBD_INVAL);
 }
 
+#ifdef __FreeTNU__
+/*
+ * `set' is 0 to have the interfaces of a configuration without asking the
+ * device for it: to look at it, or because it is in it already.
+ */
+static usbd_status usbd_config_index(struct usbd_device *, int, int, int);
+
 usbd_status
 usbd_set_config_index(struct usbd_device *dev, int index, int msg)
+{
+	return (usbd_config_index(dev, index, msg, 1));
+}
+
+static usbd_status
+usbd_config_index(struct usbd_device *dev, int index, int msg, int set)
+#else
+usbd_status
+usbd_set_config_index(struct usbd_device *dev, int index, int msg)
+#endif
 {
 	usb_status_t ds;
 	usb_config_descriptor_t cd, *cdp;
@@ -700,6 +717,9 @@ usbd_set_config_index(struct usbd_device *dev, int index, int msg)
 
 	/* Figure out if the device is self or bus powered. */
 	selfpowered = 0;
+#ifdef __FreeTNU__
+	if (set)
+#endif
 	if (!(dev->quirks->uq_flags & UQ_BUS_POWERED) &&
 	    (cdp->bmAttributes & UC_SELF_POWERED)) {
 		/* May be self powered. */
@@ -768,6 +788,11 @@ usbd_set_config_index(struct usbd_device *dev, int index, int msg)
 
 	/* Set the actual configuration value. */
 	DPRINTF(("%s: set config %d\n", __func__, cdp->bConfigurationValue));
+#ifdef __FreeTNU__
+	if (!set)
+		err = 0;
+	else
+#endif
 	err = usbd_set_config(dev, cdp->bConfigurationValue);
 	if (err) {
 		DPRINTF(("%s: setting config=%d failed, error=%s\n", __func__,
@@ -877,6 +902,58 @@ usbd_getnewaddr(struct usbd_bus *bus)
 	return (-1);
 }
 
+#ifdef __FreeTNU__
+/* xhci.rs: the configuration it is in, the interfaces taken there (or -1) */
+extern int freetnu_usb_state(uint32_t, int *);
+
+/*
+ * Which configuration to use. OpenBSD puts the device into one after the other
+ * until a driver finds an interface; a phone turns into something else at each
+ * of them, and some leave the bus and come back, for ever. So the descriptors
+ * are read, the drivers are asked, and the device is told once: the first one
+ * that gives a network, else the first with any driver, else the first.
+ */
+static int
+usbd_choose_config(struct device *parent, struct usbd_device *dev,
+    struct usb_attach_arg *uaa)
+{
+	struct usbd_interface *ifaces[32];
+	struct cfdata *cf;
+	int confi, i, n, score, best = 0, most = 0;
+
+	if (dev->ddesc.bNumConfigurations < 2)
+		return (0);
+	for (confi = 0; confi < dev->ddesc.bNumConfigurations; confi++) {
+		if (usbd_config_index(dev, confi, 0, 0))
+			continue;
+		n = min(dev->cdesc->bNumInterfaces, nitems(ifaces));
+		for (i = 0; i < n; i++)
+			ifaces[i] = &dev->ifaces[i];
+		uaa->configno = dev->cdesc->bConfigurationValue;
+		uaa->ifaces = ifaces;
+		uaa->nifaces = n;
+		for (i = score = 0; i < n; i++) {
+			uaa->iface = ifaces[i];
+			uaa->ifaceno = ifaces[i]->idesc->bInterfaceNumber;
+			cf = config_search(NULL, parent, uaa);
+			if (cf != NULL)
+				score = max(score, cf->cf_driver->cd_class ==
+				    DV_IFNET ? 2 : 1);
+		}
+		if (score > most) {
+			most = score;
+			best = confi;
+		}
+	}
+	uaa->iface = NULL;
+	uaa->ifaces = NULL;
+	uaa->nifaces = 0;
+	uaa->configno = UHUB_UNK_CONFIGURATION;
+	uaa->ifaceno = UHUB_UNK_INTERFACE;
+	return (best);
+}
+#endif
+
 usbd_status
 usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
     int addr)
@@ -893,6 +970,11 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 	struct device *dv;
 	struct usbd_interface **ifaces;
 	extern struct rwlock usbpalock;
+#ifdef __FreeTNU__
+	int first, taken;
+
+	(void)freetnu_usb_state(port, &taken);
+#endif
 
 	rw_enter_write(&usbpalock);
 
@@ -911,6 +993,12 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 
 	/* First try with device specific drivers. */
 	DPRINTF(("usbd_probe_and_attach trying device specific drivers\n"));
+#ifdef __FreeTNU__
+	/* (not where another driver has a part of it) */
+	if (taken != -1)
+		dv = NULL;
+	else
+#endif
 	dv = config_found(parent, &uaa, usbd_print);
 	if (dv) {
 		dev->subdevs = mallocarray(2, sizeof dv, M_USB, M_NOWAIT);
@@ -930,10 +1018,16 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 	DPRINTF(("%s: looping over %d configurations\n", __func__,
 		 dd->bNumConfigurations));
 	/* Next try with interface drivers. */
+#ifdef __FreeTNU__
+	first = taken != -1 ? 0 : usbd_choose_config(parent, dev, &uaa);
+	for (confi = first; confi <= first; confi++) {
+		err = usbd_config_index(dev, confi, 1, taken == -1);
+#else
 	for (confi = 0; confi < dd->bNumConfigurations; confi++) {
 		DPRINTFN(1,("%s: trying config idx=%d\n", __func__,
 			    confi));
 		err = usbd_set_config_index(dev, confi, 1);
+#endif
 		if (err) {
 #ifdef USB_DEBUG
 			DPRINTF(("%s: port %d, set config at addr %d failed, "
@@ -967,6 +1061,12 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 			goto fail;
 		}
 		dev->nsubdev = nifaces + 2;
+#ifdef __FreeTNU__
+		for (i = 0; taken != -1 && i < nifaces; i++)
+			if (ifaces[i]->idesc->bInterfaceNumber < 31 && taken &
+			    1 << ifaces[i]->idesc->bInterfaceNumber)
+				usbd_claim_iface(dev, i);
+#endif
 
 		for (i = 0; i < nifaces; i++) {
 			if (usbd_iface_claimed(dev, i))
@@ -998,8 +1098,10 @@ usbd_probe_and_attach(struct device *parent, struct usbd_device *dev, int port,
 	}
 	/* No interfaces were attached in any of the configurations. */
 
+#ifndef __FreeTNU__
 	if (dd->bNumConfigurations > 1) /* don't change if only 1 config */
 		usbd_set_config_index(dev, 0, 0);
+#endif
 
 	DPRINTF(("%s: no interface drivers found\n", __func__));
 

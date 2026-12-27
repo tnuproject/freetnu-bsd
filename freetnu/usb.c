@@ -3,9 +3,11 @@
  *
  * xhci.rs owns the controller: it finds devices, gives them addresses, and
  * runs the hubs, keyboards and disks itself. A device it has no driver for
- * is offered to OpenBSD's drivers here: this file is what usb(4), uhub(4)
+ * is offered to OpenBSD's drivers here, and so are the interfaces that are
+ * left of one with several functions: this file is what usb(4), uhub(4)
  * and xhci(4) are in OpenBSD, all in one. Above it dev/usb/usbdi.c and
- * usb_subr.c are unchanged, and so are the drivers.
+ * usb_subr.c are unchanged but for the choice of the configuration, and so
+ * are the drivers.
  *
  * There is one bus, usb0's uhub0, whatever the number of controllers. A
  * device is known to both sides by a number that is never used again
@@ -46,6 +48,7 @@ int	freetnu_usb_start(uint32_t uid, int ep, const void *request,
 int	freetnu_usb_stop(uint32_t uid, int ep);
 int	freetnu_usb_done(void **cookie, int *code, uint32_t *actlen);
 void	freetnu_usb_claim(uint32_t uid, int iface);
+void	freetnu_usb_plain(uint32_t uid);
 void	freetnu_usb_reset(uint32_t uid);
 
 /* Called from Rust. */
@@ -543,6 +546,8 @@ freetnu_usb_new(struct freetnu_usb_softc *sc, uint32_t uid, int speed)
 	    (dev = ud->ud_port.device) == NULL) {
 		sc->sc_attaching = 0;
 		free(ud, M_USB, sizeof(*ud));
+		/* programs (usbfs) may still have a use for it */
+		freetnu_usb_plain(uid);
 		return;
 	}
 	sc->sc_attaching = 0;
