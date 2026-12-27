@@ -10,6 +10,12 @@ typedef uint16_t __sum16;
 #include <linux/err.h>
 #include <linux/printk.h>
 #define struct_group_tagged(tag, name, ...) union { struct { __VA_ARGS__ }; struct tag { __VA_ARGS__ } name; }
+#ifndef __bitwise
+#define __bitwise
+#endif
+#define struct_group(name, ...) union { struct { __VA_ARGS__ }; struct { __VA_ARGS__ } name; }
+#define struct_group_attr(name, attrs, ...) union { struct { __VA_ARGS__ } attrs; struct { __VA_ARGS__ } attrs name; }
+#include <linux/list.h>
 #include <linux/spinlock.h>
 #define spin_lock_init(l)	mtx_init(l, IPL_TTY)
 #define spin_lock_bh(l)		mtx_enter(l)
@@ -60,6 +66,8 @@ void *lx_memchr_inv(const void *, int, size_t);
 #ifndef __UNCONST
 #define __UNCONST(p)		((void *)(unsigned long)(const void *)(p))
 #endif
+#define ENOSR		63
+#define ELNRNG		48
 #ifndef ECOMM
 #define ECOMM		70
 #endif
@@ -76,6 +84,7 @@ void *lx_memchr_inv(const void *, int, size_t);
 #define __le64_to_cpu(x) le64_to_cpu(x)
 #define __cpu_to_le16(x) cpu_to_le16(x)
 #define __cpu_to_le32(x) cpu_to_le32(x)
+#define __cpu_to_le64(x) cpu_to_le64(x)
 #define __cpu_to_be16(x) cpu_to_be16(x)
 #define __be16_to_cpu(x) be16_to_cpu(x)
 static inline s32 sign_extend32(u32 v, int b) { return ((s32)(v << (31 - b)) >> (31 - b)); }
@@ -89,5 +98,61 @@ static inline s32 sign_extend32(u32 v, int b) { return ((s32)(v << (31 - b)) >> 
 #define kmalloc_flex(o, m, n, ...) ((typeof(o) *)kmalloc(sizeof(o) + (size_t)(n) * sizeof((o).m[0]), lx_gfp(0, ##__VA_ARGS__, GFP_KERNEL)))
 
 
+#ifndef __initconst
+#define __initconst
+#endif
+/* (all of a driver runs under one lock, on one processor at a time) */
+#define NR_CPUS			1
+#define num_possible_cpus()	1
+#ifndef time_before_eq
+#define time_before_eq(a, b)	time_after_eq(b, a)
+#endif
+#define time_is_before_jiffies(a)	time_after(jiffies, a)
+#define time_is_after_jiffies(a)	time_before(jiffies, a)
+#define time_is_before_eq_jiffies(a)	time_after_eq(jiffies, a)
+
+/* The entries up to e go from h to l. */
+static inline void
+list_cut_position(struct list_head *l, struct list_head *h, struct list_head *e)
+{
+	INIT_LIST_HEAD(l);
+	if (list_empty(h) || e == h)
+		return;
+	l->next = h->next;
+	l->next->prev = l;
+	l->prev = e;
+	h->next = e->next;
+	h->next->prev = h;
+	e->next = l;
+}
+
+#define L1_CACHE_ALIGN(n)	roundup2(n, 64)
+struct debugfs_blob_wrapper { void *data; unsigned long size; };
+int	lx_strcasecmp(const char *, const char *);
+#define strcasecmp(a, b)	lx_strcasecmp(a, b)
+#include <linux/scatterlist.h>
+#include <linux/kthread.h>
+#ifndef memzero_explicit
+#define memzero_explicit(p, n)	explicit_bzero(p, n)
+#endif
+static inline int lx_isalpha(int c) { return ((c | 32) >= 'a' && (c | 32) <= 'z'); }
+#undef isalpha
+#define isalpha(c)		lx_isalpha(c)
+static inline int lx_order(size_t n) { int o = 0; while (((size_t)PAGE_SIZE << o) < n) o++; return (o); }
+#undef get_order
+#define get_order(n)		lx_order(n)
+#include <linux/platform_device.h>
+#include <linux/of.h>
+#define platform_driver_unregister(d)	do { } while (0)
+/* (without the size where the target is an array) */
+#undef strscpy
+#define LX_STRSCPY2(d, s)	(strlcpy(d, s, sizeof(d)) >= sizeof(d) ? -E2BIG : (int)strlen(d))
+#define LX_STRSCPY3(d, s, n)	((size_t)strlcpy(d, s, n) >= (size_t)(n) ? -E2BIG : (int)strlen(d))
+#define LX_STRSCPY(a, b, c, f, ...) f
+#define strscpy(...)		LX_STRSCPY(__VA_ARGS__, LX_STRSCPY3, LX_STRSCPY2)(__VA_ARGS__)
+#ifndef sprintf
+#define sprintf(b, ...)		lx_scnprintf(b, PAGE_SIZE, __VA_ARGS__)
+#endif
+#include <linux/interrupt.h>
 #include <linux/etherdevice.h>
 #endif

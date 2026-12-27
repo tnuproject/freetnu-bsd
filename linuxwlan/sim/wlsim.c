@@ -12,6 +12,9 @@
  *	32	its firmware fails, 3 s after each time it has joined a network
  *	(a scan by software and channel contexts, 8 without 2, do not go together)
  *	16	it is sent frames by tx only, without queues (as ath9k's USB cards)
+ *	64	with 4: it has a table of the rates for each station (as MediaTek's)
+ *	128	its driver is ready 2 s after it has been loaded
+ *	256	its firmware agrees by itself to receive A-MPDUs
  */
 #include <linux/module.h>
 #include <linux/skbuff.h>
@@ -32,6 +35,9 @@ uint64_t freetnu_option_num(const char *);
 #define F_CTX		8
 #define F_PLAIN		16
 #define F_FAILS		32
+#define F_TABLE		64
+#define F_LATER		128
+#define F_AGREES	256
 
 struct sim {
 	struct ieee80211_hw	*hw;
@@ -39,7 +45,7 @@ struct sim {
 	struct ieee80211_vif	*vif;
 	struct ieee80211_sta	*sta;
 	struct ieee80211_key_conf *keys[8];	/* 0-3 the group's, 4-7 ours */
-	struct delayed_work	 rx, scan, fail;
+	struct delayed_work	 rx, scan, fail, ready;
 	struct work_struct	 tx;
 	struct cfg80211_scan_request *req;
 	int			 at;
@@ -129,6 +135,8 @@ sim_send(struct sim *s, struct sk_buff *skb)
 		freetnu_wlsim_tx(skb->data, skb->len);
 	if (k != NULL)
 		skb_trim(skb, skb->len - 8);
+	if ((flags & F_TABLE) && info->control.rates[0].idx < 0)
+		ieee80211_get_tx_rates(info->control.vif, the_sim->sta, skb, info->control.rates, 1);
 	if (flags & F_NORATE) {
 		if (info->control.rates[0].idx < 0)
 			panic("wlsimlx: no rate");
@@ -322,6 +330,8 @@ sim_sta_state(struct ieee80211_hw *hw, struct ieee80211_vif *v, struct ieee80211
 	}
 	if (n == IEEE80211_STA_AUTHORIZED)
 		printf("wlsimlx: authorized%s\n", sta->deflink.ht_cap.ht_supported ? ", 802.11n" : "");
+	if (n == IEEE80211_STA_AUTHORIZED && (flags & F_AGREES))
+		ieee80211_start_rx_ba_session_offl(v, sta->addr, 0);
 	if (n == IEEE80211_STA_AUTHORIZED && (flags & F_FAILS))
 		schedule_delayed_work(&s->fail, msecs_to_jiffies(3000));
 	return (0);
@@ -483,6 +493,28 @@ static struct ieee80211_supported_band band = {
 	.ht_cap = { .ht_supported = true, .cap = IEEE80211_HT_CAP_SGI_20, .ampdu_factor = 3, .mcs = { .rx_mask = { 0xff }, .tx_params = IEEE80211_HT_MCS_TX_DEFINED } },
 };
 
+static void
+sim_ready_work(struct work_struct *w)
+{
+	struct sim *s = container_of(w, struct sim, ready.work);
+	int e = ieee80211_register_hw(s->hw);
+
+	if (e != 0)
+		printf("wlsimlx: not registered: %d\n", e);
+}
+
+static void
+sim_table(struct ieee80211_hw *hw, struct ieee80211_vif *v, struct ieee80211_sta *sta)
+{
+	static int n;
+
+	if (sta->rates->rate[0].idx < 0 || sta->rates->rate[0].count == 0)
+		printf("wlsimlx: a table without a rate\n");
+	if (n++ < 4)
+		printf("wlsimlx: rates %d/%x %d/%x %d/%x %d/%x\n", sta->rates->rate[0].idx, sta->rates->rate[0].flags, sta->rates->rate[1].idx,
+		    sta->rates->rate[1].flags, sta->rates->rate[2].idx, sta->rates->rate[2].flags, sta->rates->rate[3].idx, sta->rates->rate[3].flags);
+}
+
 static int
 sim_init(void)
 {
@@ -514,6 +546,8 @@ sim_init(void)
 		sim_ops.unassign_vif_chanctx = sim_ctx_unassign;
 		sim_ops.switch_vif_chanctx = NULL;
 	}
+	if (flags & F_TABLE)
+		sim_ops.sta_rate_tbl_update = sim_table;
 	if (flags & F_PLAIN)
 		sim_ops.wake_tx_queue = ieee80211_handle_wake_tx_queue;
 	hw = ieee80211_alloc_hw(sizeof(*s), &sim_ops);
@@ -541,8 +575,15 @@ sim_init(void)
 	ieee80211_hw_set(hw, REPORTS_TX_ACK_STATUS);
 	if (!(flags & F_NORATE))
 		ieee80211_hw_set(hw, HAS_RATE_CONTROL);
+	if (flags & F_TABLE)
+		ieee80211_hw_set(hw, SUPPORTS_RC_TABLE);
 	SET_IEEE80211_DEV(hw, &sim_dev);
 	SET_IEEE80211_PERM_ADDR(hw, mac);
+	if (flags & F_LATER) {
+		INIT_DELAYED_WORK(&s->ready, sim_ready_work);
+		schedule_delayed_work(&s->ready, 2 * HZ);
+		return (0);
+	}
 	e = ieee80211_register_hw(hw);
 	if (e != 0)
 		ieee80211_free_hw(hw);

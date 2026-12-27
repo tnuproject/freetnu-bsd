@@ -88,6 +88,7 @@ enum mcast_filter_flags {
 	FIF_PSPOLL			= BIT(5),
 	FIF_CONTROL			= BIT(6),
 	FIF_MCAST_ACTION		= BIT(7),
+	FIF_PLCPFAIL			= BIT(9),
 
 	/* Must stay last. */
 	FIF_FLAGS_MASK			= BIT(8)-1,
@@ -128,6 +129,7 @@ enum ieee80211_bss_changed {
 	BSS_CHANGED_MLD_VALID_LINKS	= BIT_ULL(32),
 	BSS_CHANGED_MLD_TTLM		= BIT_ULL(33),
 	BSS_CHANGED_TPE			= BIT_ULL(34),
+	BSS_CHANGED_OCB			= BIT_ULL(35),
 };
 
 /* 802.11 Figure 9-256 Suite selector format. [OUI(3), SUITE TYPE(1)] */
@@ -341,6 +343,7 @@ struct ieee80211_bss_conf {
 	uint64_t				sync_tsf;
 	uint16_t				beacon_int;
 	int16_t					txpower;
+	uint8_t					txpower_type;
 	uint32_t				basic_rates;
 	int					mcast_rate[NUM_NL80211_BANDS];
 	enum ieee80211_ap_reg_power 		power_type;
@@ -473,6 +476,8 @@ enum ieee80211_hw_flags {
 	IEEE80211_HW_HANDLES_QUIET_CSA,
 	IEEE80211_HW_NO_VIRTUAL_MONITOR,
 	IEEE80211_HW_HOST_BROADCAST_PS_BUFFERING,
+	IEEE80211_HW_SUPPORTS_HT_CCK_RATES,
+	IEEE80211_HW_PS_NULLFUNC_STACK,
 
 	/* Keep last. */
 	NUM_IEEE80211_HW_FLAGS
@@ -528,6 +533,7 @@ enum ieee802111_key_flag {
 	IEEE80211_KEY_FLAG_GENERATE_MMIE	= BIT(7),
 	IEEE80211_KEY_FLAG_RESERVE_TAILROOM	= BIT(8),
 	IEEE80211_KEY_FLAG_SPP_AMSDU		= BIT(9),
+	IEEE80211_KEY_FLAG_RX_MGMT		= BIT(10),
 };
 
 #define	IEEE80211_KEY_FLAG_BITS						\
@@ -610,7 +616,7 @@ enum ieee80211_rx_status_flags {
 	RX_FLAG_SKIP_MONITOR		= BIT(26),
 	RX_FLAG_8023			= BIT(27),
 	RX_FLAG_RADIOTAP_TLV_AT_END	= BIT(28),
-				/*	= BIT(29), */
+	RX_FLAG_AMPDU_DELIM_CRC_ERROR	= BIT(29),
 	RX_FLAG_MACTIME_IS_RTAP_TS64	= BIT(30),
 	RX_FLAG_FAILED_PLCP_CRC		= BIT(31),
 };
@@ -709,8 +715,8 @@ struct ieee80211_sta_rates {
 	/* XXX TODO */
 	/* XXX some _rcu thing */
 	struct {
-		uint8_t			idx;
-		uint8_t			count;
+		int8_t			idx;
+		uint8_t			count, count_cts, count_rts;
 		uint16_t		flags;
 	} rate[4];		/* XXX what is the real number? */
 };
@@ -800,6 +806,11 @@ enum mac80211_rate_control_flags {
 	IEEE80211_TX_RC_SHORT_GI		= BIT(5),
 	IEEE80211_TX_RC_VHT_MCS			= BIT(6),
 	IEEE80211_TX_RC_USE_SHORT_PREAMBLE	= BIT(7),
+#if defined(__FreeTNU__)
+	IEEE80211_TX_RC_USE_RTS_CTS		= BIT(8),
+	IEEE80211_TX_RC_USE_CTS_PROTECT		= BIT(9),
+#define IEEE80211_TX_MAX_RATES	4
+#endif
 };
 
 struct ieee80211_tx_rate {
@@ -818,6 +829,7 @@ enum ieee80211_vif_driver_flags {
 	IEEE80211_VIF_EML_ACTIVE		= BIT(4),
 	IEEE80211_VIF_IGNORE_OFDMA_WIDER_BW	= BIT(5),
 	IEEE80211_VIF_REMOVE_AP_AFTER_DISASSOC	= BIT(6),
+	IEEE80211_VIF_GET_NOA_UPDATE		= BIT(7),
 };
 
 #define	IEEE80211_BSS_ARP_ADDR_LIST_LEN		4
@@ -830,6 +842,7 @@ struct ieee80211_vif_cfg {
 	bool					ps;
 	bool					idle;
 	bool					ibss_joined;
+	bool					ibss_creator;
 	int					arp_addr_cnt;
 	size_t					ssid_len;
 	uint32_t				arp_addr_list[IEEE80211_BSS_ARP_ADDR_LIST_LEN];		/* big endian */
@@ -894,7 +907,8 @@ struct ieee80211_tx_info {
 	union {
 		struct {
 			struct ieee80211_tx_rate	rates[4];
-			bool				use_rts;
+			bool				use_rts, use_cts_prot;
+			int8_t				rts_cts_rate_idx;
 			uint8_t				antennas:2;
 			struct ieee80211_vif		*vif;
 			struct ieee80211_key_conf	*hw_key;
@@ -964,6 +978,14 @@ struct ieee80211_low_level_stats {
 	uint32_t dot11RTSSuccessCount;
 };
 
+/* When a P2P group owner is away. */
+struct ieee80211_noa_data {
+	u32 next_tsf;
+	bool has_next_tsf;
+	u8 absent, count[4];
+	struct { u32 start, duration, interval; } desc[4];
+};
+
 struct ieee80211_ops {
 	/* TODO FIXME */
 	int  (*start)(struct ieee80211_hw *);
@@ -987,6 +1009,7 @@ struct ieee80211_ops {
 	int  (*conf_tx)(struct ieee80211_hw *, struct ieee80211_vif *, u32, u16, const struct ieee80211_tx_queue_params *);
 	void (*tx)(struct ieee80211_hw *, struct ieee80211_tx_control *, struct sk_buff *);
 	int  (*tx_last_beacon)(struct ieee80211_hw *);
+	bool (*tx_frames_pending)(struct ieee80211_hw *);
 	void (*wake_tx_queue)(struct ieee80211_hw *, struct ieee80211_txq *);
 
 	void (*mgd_prepare_tx)(struct ieee80211_hw *, struct ieee80211_vif *, struct ieee80211_prep_tx_info *);
@@ -1198,7 +1221,7 @@ void linuxkpi_ieee80211_wake_queue(struct ieee80211_hw *, int);
 void linuxkpi_ieee80211_purge_tx_queue(struct ieee80211_hw *, struct sk_buff_head *);
 void linuxkpi_ieee80211_stop_tx_ba(struct ieee80211_sta *, uint8_t);
 bool linuxkpi_ieee80211_tx_prepare_skb(struct ieee80211_hw *, struct ieee80211_vif *, struct sk_buff *, int, struct ieee80211_sta **);
-void linuxkpi_ieee80211_get_tx_rates(struct sk_buff *, struct ieee80211_tx_rate *, int);
+void linuxkpi_ieee80211_get_tx_rates(struct ieee80211_sta *, struct sk_buff *, struct ieee80211_tx_rate *, int);
 void linuxkpi_wiphy_rfkill(struct wiphy *, bool);
 void linuxkpi_ieee80211_txq_schedule_start(struct ieee80211_hw *, uint8_t);
 struct ieee80211_txq *linuxkpi_ieee80211_next_txq(struct ieee80211_hw *, uint8_t);
@@ -1889,18 +1912,19 @@ ieee80211_rx_ba_timer_expired(struct ieee80211_vif *vif, uint8_t *addr,
 	TODO();
 }
 
+void linuxkpi_ieee80211_rx_ba_offl(struct ieee80211_vif *, uint8_t, bool);
 static __inline void
 ieee80211_start_rx_ba_session_offl(struct ieee80211_vif *vif, uint8_t *addr,
     uint8_t tid)
 {
-	TODO();
+	linuxkpi_ieee80211_rx_ba_offl(vif, tid, true);
 }
 
 static __inline void
 ieee80211_stop_rx_ba_session_offl(struct ieee80211_vif *vif, uint8_t *addr,
     uint8_t tid)
 {
-	TODO();
+	linuxkpi_ieee80211_rx_ba_offl(vif, tid, false);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2396,7 +2420,7 @@ static __inline void
 ieee80211_get_tx_rates(struct ieee80211_vif *vif, struct ieee80211_sta *sta,
     struct sk_buff *skb, struct ieee80211_tx_rate *txrate, int nrates)
 {
-	linuxkpi_ieee80211_get_tx_rates(skb, txrate, nrates);
+	linuxkpi_ieee80211_get_tx_rates(sta, skb, txrate, nrates);
 }
 
 static __inline void
@@ -2654,5 +2678,25 @@ ieee80211_vif_nan_started(struct ieee80211_vif *vif)
 	IMPROVE("NAN");
 	return (false);
 }
+
+#if defined(__FreeTNU__)
+/* The rate of the frame that asks for silence before this one. */
+static inline const struct ieee80211_rate *
+ieee80211_get_rts_cts_rate(const struct ieee80211_hw *hw, const struct ieee80211_tx_info *c)
+{
+	return (c->control.rts_cts_rate_idx < 0 ? NULL : &hw->wiphy->bands[c->band]->bitrates[c->control.rts_cts_rate_idx]);
+}
+#endif
+
+#ifndef IEEE80211_TPT_LEDTRIG_FL_RADIO
+struct ieee80211_tpt_blink { int throughput, blink_time; };
+#define IEEE80211_TPT_LEDTRIG_FL_RADIO	1
+#define ieee80211_create_tpt_led_trigger(h, f, t, n)	((void)(t), (const char *)NULL)
+#endif
+
+/* (only for what a driver counts) */
+#ifndef ieee80211_calc_tx_airtime
+#define ieee80211_calc_tx_airtime(h, i, n)	0
+#endif
 
 #endif	/* _LINUXKPI_NET_MAC80211_H */

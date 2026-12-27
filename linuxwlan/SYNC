@@ -4,3 +4,17 @@ from freebsd freebsd-src
 # (left out: lamps, waking the machine from sleep, SDIO cards and FreeBSD's own files)
 dir rtw88 freebsd sys/contrib/dev/rtw88 -led.c -wow.c -lkpi_rtw88_pm.c -sdio.c -rtw8723cs.c -rtw8723ds.c -rtw8821cs.c -rtw8822bs.c -rtw8822cs.c
 dir rtw89 freebsd sys/contrib/dev/rtw89 -wow.c -lkpi_rtw89_pm.c
+# (left out: other buses than PCI, lamps, waking from sleep, what is only for testing)
+dir ath/ath10k freebsd sys/contrib/dev/athk/ath10k -ahb.c -sdio.c -sdio.h -snoc.c -snoc.h -qmi.c -qmi.h -qmi_wlfw_v01.c -qmi_wlfw_v01.h -leds.c -wow.c -testmode.c -spectral.c -thermal.c -coredump.c -debugfs_sta.c -trace.c -usb.c -usb.h -fwlog.c
+dir ath freebsd sys/contrib/dev/athk -trace.c -debug.c -testmode_i.h
+# Linux 7.0, commit 028ef9c96e96197026887c0f092424679298aae8
+from linux linux-wlan
+# (left out: the USB cards, for which OpenBSD has a driver, and what ath10k is without)
+dir ath/ath9k linux drivers/net/wireless/ath/ath9k -ahb.c -ath9k_pci_owl_loader.c -hif_usb.c -htc_drv_beacon.c -htc_drv_debug.c -htc_drv_gpio.c -htc_drv_init.c -htc_drv_main.c -htc_drv_txrx.c -htc_hst.c -wmi.c -rng.c -tx99.c -wow.c -ar9003_wow.c -debug.c -debug_sta.c -common-debug.c -common-spectral.c -dfs.c -dfs_debug.c -dynack.c
+# (left out: what ACPI says about the power, for which nobody asks; mt76x0 and the USB side of mt7615, which are under the GPL alone; mt7915 and mt7996, for access points; SDIO, boards without PCI, tracing, what is only for testing or debugging)
+dir mt76 linux drivers/net/wireless/mediatek/mt76 -debugfs.c -testmode.c -sdio.c -sdio.h -sdio_txrx.c -trace.c -usb_trace.c -mt76x02_trace.c -mt76x02_debugfs.c -mt792x_trace.c -mt792x_debugfs.c -npu.c -mt792x_acpi_sar.c -wed.c
+dir mt76/mt76x2 linux drivers/net/wireless/mediatek/mt76/mt76x2
+dir mt76/mt7603 linux drivers/net/wireless/mediatek/mt76/mt7603 -debugfs.c -soc.c
+dir mt76/mt7615 linux drivers/net/wireless/mediatek/mt76/mt7615 -debugfs.c -sdio.c -sdio_mcu.c -usb.c -usb_mcu.c -usb_sdio.c -soc.c -testmode.c -trace.c
+dir mt76/mt7921 linux drivers/net/wireless/mediatek/mt76/mt7921 -debugfs.c -sdio.c -sdio_mac.c -sdio_mcu.c -testmode.c
+dir mt76/mt7925 linux drivers/net/wireless/mediatek/mt76/mt7925 -debugfs.c -testmode.c

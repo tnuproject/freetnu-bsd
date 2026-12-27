@@ -6,6 +6,7 @@
 struct device;
 typedef struct pm_message { int event; } pm_message_t;
 #define PM_EVENT_SUSPEND	2
+#define PMSG_SUSPEND		((pm_message_t){ 2 })
 #define PMSG_IS_AUTO(m)		0
 struct dev_pm_ops {
 	int (*prepare)(struct device *);

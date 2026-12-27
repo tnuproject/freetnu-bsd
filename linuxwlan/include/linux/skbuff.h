@@ -89,6 +89,8 @@ struct sk_buff	*lx_dev_alloc_skb(unsigned int);
 struct sk_buff	*build_skb(void *, unsigned int);
 void		 kfree_skb(struct sk_buff *);
 struct sk_buff	*skb_copy(const struct sk_buff *, gfp_t);
+struct sk_buff	*skb_realloc_headroom(struct sk_buff *, unsigned int);
+#define skb_copy_from_linear_data(s, to, n)	memcpy(to, (s)->data, n)
 int		 pskb_expand_head(struct sk_buff *, int, int, gfp_t);
 int		 skb_linearize(struct sk_buff *);
 void		 skb_add_rx_frag(struct sk_buff *, int, struct vm_page *, int, int, unsigned int);

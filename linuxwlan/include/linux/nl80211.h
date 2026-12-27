@@ -52,6 +52,7 @@ enum nl80211_feature_flags {
 	NL80211_FEATURE_AP_SCAN				= BIT(16),
 	NL80211_FEATURE_ACTIVE_MONITOR			= BIT(17),
 	NL80211_FEATURE_SAE				= BIT(18),
+	NL80211_FEATURE_ACKTO_ESTIMATION		= BIT(19),
 };
 
 enum nl80211_pmsr_ftm_failure_flags {
@@ -387,6 +388,8 @@ enum nl80211_dfs_regions {
 
 enum nl80211_dfs_state {
 	NL80211_DFS_USABLE,
+	NL80211_DFS_UNAVAILABLE,
+	NL80211_DFS_AVAILABLE,
 };
 
 enum nl80211_sar_type {

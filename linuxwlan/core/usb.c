@@ -42,7 +42,7 @@ id_for(const struct usb_driver *d, const struct usb_attach_arg *u)
 static struct usb_driver *
 driver_for(const struct usb_attach_arg *u, const struct usb_device_id **id)
 {
-	struct usb_driver *const *d;
+	struct usb_driver **d;
 
 	if (u->iface == NULL)
 		return (NULL);
@@ -157,6 +157,20 @@ static struct cfdriver lxu_cd = { NULL, NULL, DV_IFNET };
 static char lxu_name[16];
 
 int	freetnu_usb_offer(void);	/* freetnu/usb.c: devices without a driver, again */
+
+int
+lx_usb_register(struct usb_driver *d)
+{
+	int i;
+
+	for (i = 0; lx_usb_drivers[i] != NULL; i++)
+		if (lx_usb_drivers[i] == d)
+			return (0);
+	if (i + 1 >= lx_usb_room)
+		return (-ENOSPC);
+	lx_usb_drivers[i] = d;
+	return (0);
+}
 
 int
 lx_usb_start(void)

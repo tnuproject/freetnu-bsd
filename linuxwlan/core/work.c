@@ -8,6 +8,9 @@
  */
 #include "../include/lx.h"
 #include <sys/proc.h>
+#include <sys/kthread.h>
+#include <linux/kthread.h>
+#undef kthread_create
 #include <linux/interrupt.h>
 #include <linux/netdevice.h>
 #include <freetnu.h>
@@ -615,4 +618,139 @@ enable_irq(unsigned int i)
 		q->missed = 0;
 		lx_irq_came(q);
 	}
+}
+
+/* ---- threads of a driver's own ---- */
+
+struct lx_thread {
+	struct lx_thread *next;
+	struct proc	*p;
+	int		(*fn)(void *);
+	void		*arg;
+	int		 asked;		/* 1: to park, 2: to stop */
+	int		 woken, parked, over;
+};
+static struct lx_thread *threads;
+
+static struct lx_thread *
+this_thread(void)
+{
+	struct lx_thread *t;
+
+	for (t = threads; t != NULL && t->p != curproc; t = t->next)
+		;
+	KASSERT(t != NULL);
+	return (t);
+}
+
+static void
+thread_main(void *a)
+{
+	struct lx_thread *t = a;
+
+	t->p = curproc;
+	(void)t->fn(t->arg);
+	t->over = 1;
+	wakeup(&t->over);
+	kthread_exit(0);
+}
+
+struct proc *
+lx_thread_run(int (*fn)(void *), void *arg, const char *fmt, ...)
+{
+	struct lx_thread *t = kzalloc(sizeof(*t), GFP_KERNEL);
+	char name[MAXCOMLEN + 1];
+	va_list ap;
+
+	if (t == NULL)
+		return (ERR_PTR(-ENOMEM));
+	va_start(ap, fmt);
+	vsnprintf(name, sizeof(name), fmt, ap);
+	va_end(ap);
+	t->fn = fn;
+	t->arg = arg;
+	t->next = threads;
+	threads = t;
+	if (kthread_create(thread_main, t, NULL, name) != 0) {
+		threads = t->next;
+		kfree(t);
+		return (ERR_PTR(-ENOMEM));
+	}
+	return ((struct proc *)t);
+}
+
+void
+lx_thread_wake(struct proc *h)
+{
+	struct lx_thread *t = (struct lx_thread *)h;
+
+	t->woken = 1;
+	wakeup(t);
+}
+
+void
+lx_schedule(void)
+{
+	struct lx_thread *t;
+
+	for (t = threads; t != NULL && t->p != curproc; t = t->next)
+		;
+	if (t == NULL) {
+		/* one that waits for the card, and looks again by itself */
+		tsleep_nsec(&threads, PWAIT, "lxsched", MSEC_TO_NSEC(1));
+		return;
+	}
+	while (!t->woken)
+		tsleep_nsec(t, PWAIT, "lxidle", INFSLP);
+	t->woken = 0;
+}
+
+bool lx_thread_asked(int what) { return ((this_thread()->asked & what) != 0); }
+
+void
+lx_thread_parkme(void)
+{
+	struct lx_thread *t = this_thread();
+
+	while ((t->asked & 3) == 1) {
+		t->parked = 1;
+		wakeup(&t->parked);
+		tsleep_nsec(&t->asked, PWAIT, "lxpark", INFSLP);
+	}
+	t->parked = 0;
+}
+
+void
+lx_thread_park(struct proc *h, int on)
+{
+	struct lx_thread *t = (struct lx_thread *)h;
+
+	if (!on) {
+		t->asked &= ~1;
+		wakeup(&t->asked);
+		return;
+	}
+	t->asked |= 1;
+	lx_thread_wake(h);
+	while (!t->parked && !t->over && t->p != curproc)
+		lx_wait(&t->parked, 0);
+}
+
+void
+lx_thread_stop(struct proc *h)
+{
+	struct lx_thread *t = (struct lx_thread *)h;
+	struct lx_thread **q;
+
+	t->asked |= 2;
+	lx_thread_wake(h);
+	wakeup(&t->asked);
+	while (!t->over)
+		lx_wait(&t->over, 0);
+	for (q = &threads; *q != NULL; q = &(*q)->next)
+		if (*q == t) {
+			*q = t->next;
+			break;
+		}
+	kfree(t);
 }

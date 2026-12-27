@@ -82,6 +82,8 @@ struct lxm {
 	struct work_struct	 works_run;
 	struct wiphy_work	*work_now;
 	struct work_struct	 again;
+	struct delayed_work	 rfkill;
+	int			 rfkill_poll;
 	struct lx_bss		 bss;
 	struct ieee80211_rx_status last;	/* of the last data frame */
 	unsigned long		 last_beacon;	/* ticks */
@@ -92,6 +94,7 @@ int linuxkpi_debug_80211;
 const struct cfg80211_ops linuxkpi_mac80211cfgops;
 
 static struct lxm *hw_m(struct ieee80211_hw *hw) { return (container_of(hw, struct lxm, hw)); }
+const struct ieee80211_ops *hw_ops(struct ieee80211_hw *hw) { return (hw_m(hw)->ops); }
 static struct lxm *wiphy_m(struct wiphy *w) { return (container_of(w, struct lxm, wiphy)); }
 
 #define LOCK(m)		rw_enter_write(&(m)->wiphy.mtx)
@@ -102,6 +105,7 @@ static struct lxm *wiphy_m(struct wiphy *w) { return (container_of(w, struct lxm
 static void works_run(struct work_struct *);
 static void scan_run(struct work_struct *);
 static void again_run(struct work_struct *);
+static void rfkill_run(struct work_struct *);
 static void queues_run(struct work_struct *);
 
 struct ieee80211_hw *
@@ -131,6 +135,7 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	INIT_WORK(&m->works_run, works_run);
 	INIT_WORK(&m->scan_work, scan_run);
 	INIT_WORK(&m->again, again_run);
+	INIT_DELAYED_WORK(&m->rfkill, rfkill_run);
 	INIT_WORK(&m->run_queues, queues_run);
 	for (i = 0; i < IEEE80211_NUM_ACS; i++)
 		INIT_LIST_HEAD(&m->ready[i]);
@@ -153,6 +158,8 @@ linuxkpi_ieee80211_iffree(struct ieee80211_hw *hw)
 	m->dead = 1;
 	cancel_work_sync(&m->works_run);
 	cancel_work_sync(&m->again);
+	m->rfkill_poll = 0;
+	cancel_delayed_work_sync(&m->rfkill);
 	cancel_work_sync(&m->run_queues);
 	destroy_workqueue(m->wq);
 	m->wq = NULL;
@@ -275,7 +282,21 @@ linuxkpi_ieee80211_get_channel(struct wiphy *w, uint32_t f)
 	return (NULL);
 }
 
-struct cfg80211_bss *linuxkpi_cfg80211_get_bss(struct wiphy *w, struct linuxkpi_ieee80211_channel *c, const uint8_t *b, const uint8_t *s, size_t n, enum ieee80211_bss_type t, enum ieee80211_privacy p) { return (NULL); }
+
+/* The network that is being joined: all that is asked of it is whether it is a protected one. */
+struct cfg80211_bss *
+linuxkpi_cfg80211_get_bss(struct wiphy *w, struct linuxkpi_ieee80211_channel *c, const uint8_t *b, const uint8_t *s, size_t n, enum ieee80211_bss_type t, enum ieee80211_privacy p)
+{
+	static uint8_t rsn[] = { WLAN_EID_RSN, 2, 1, 0 };
+	static struct cfg80211_bss_ies some = { rsn, sizeof(rsn) }, none = { rsn, 0 };
+	static struct cfg80211_bss known;
+	struct lxm *m = wiphy_m(w);
+
+	if (m->sta == NULL || (b != NULL && memcmp(b, m->bss.bssid, 6) != 0))
+		return (NULL);
+	known.ies = known.beacon_ies = m->bss.rsn ? &some : &none;
+	return (&known);
+}
 void linuxkpi_cfg80211_put_bss(struct wiphy *w, struct cfg80211_bss *b) { }
 void linuxkpi_cfg80211_bss_flush(struct wiphy *w) { }
 
@@ -983,7 +1004,8 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	r.ordered = ieee80211_hw_check(hw, SUPPORTS_REORDERING_BUFFER);
 	if (ieee80211_has_protected(h->frame_control) && (st->flag & RX_FLAG_DECRYPTED)) {
 		r.decrypted = 1;
-		if (!(st->flag & RX_FLAG_MIC_STRIPPED))
+		/* (without its number it has not got its sum either) */
+		if (!(st->flag & (RX_FLAG_MIC_STRIPPED | RX_FLAG_IV_STRIPPED)))
 			n -= IEEE80211_CCMP_MIC_LEN;
 		if (st->flag & RX_FLAG_IV_STRIPPED)
 			h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_PROTECTED);
@@ -1492,6 +1514,8 @@ lxm_key(struct lxm *m, int pairwise, int id, const uint8_t *key, int len, uint64
 	k->keylen = len;
 	k->link_id = -1;
 	k->flags = pairwise ? IEEE80211_KEY_FLAG_PAIRWISE : 0;
+	if (pairwise && m->sta->mfp)
+		k->flags |= IEEE80211_KEY_FLAG_RX_MGMT;
 	memcpy(k->key, key, len);
 	atomic64_set(&k->tx_pn, tsc);
 	for (t = 0; t <= IEEE80211_NUM_TIDS; t++)
@@ -2198,6 +2222,8 @@ linuxkpi_ieee80211_unregister_hw(struct ieee80211_hw *hw)
 	}
 	m->dead = 1;
 	cancel_work_sync(&m->again);
+	m->rfkill_poll = 0;
+	cancel_delayed_work_sync(&m->rfkill);
 	cancel_work_sync(&m->scan_work);
 	flush_workqueue(m->wq);
 }
@@ -2430,13 +2456,21 @@ linuxkpi_ieee80211_purge_tx_queue(struct ieee80211_hw *hw, struct sk_buff_head *
 		kfree_skb(s);
 }
 
-/* What was chosen when the frame came in. */
+/* What was chosen when the frame came in; the rest from the table of the driver, where it has one. */
 void
-linuxkpi_ieee80211_get_tx_rates(struct sk_buff *s, struct ieee80211_tx_rate *o, int n)
+linuxkpi_ieee80211_get_tx_rates(struct ieee80211_sta *sta, struct sk_buff *s, struct ieee80211_tx_rate *o, int n)
 {
 	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(s);
 	int i;
 
+	if (info->control.rates[0].idx < 0 && sta != NULL && sta->rates != NULL) {
+		for (i = 0; i < n; i++) {
+			o[i].idx = i < 4 ? sta->rates->rate[i].idx : -1;
+			o[i].count = i < 4 ? sta->rates->rate[i].count : 0;
+			o[i].flags = i < 4 ? sta->rates->rate[i].flags : 0;
+		}
+		return;
+	}
 	for (i = 0; i < n; i++)
 		if (i < nitems(info->control.rates))
 			o[i] = info->control.rates[i];
@@ -2445,6 +2479,78 @@ linuxkpi_ieee80211_get_tx_rates(struct sk_buff *s, struct ieee80211_tx_rate *o, 
 			o[i].count = 0;
 			o[i].flags = 0;
 		}
+}
+
+/* The switch of the radio, where the driver has to look at it. */
+static void
+rfkill_run(struct work_struct *w)
+{
+	struct lxm *m = container_of(w, struct lxm, rfkill.work);
+
+	if (!m->rfkill_poll || m->dead || m->ops->rfkill_poll == NULL)
+		return;
+	LOCK(m);
+	if (m->started)
+		m->ops->rfkill_poll(&m->hw);
+	UNLOCK(m);
+	schedule_delayed_work(&m->rfkill, 2 * HZ);
+}
+
+void
+linuxkpi_wiphy_rfkill_poll(struct wiphy *w, bool on)
+{
+	struct lxm *m = wiphy_m(w);
+
+	if (m->rfkill_poll == on)
+		return;
+	m->rfkill_poll = on;
+	if (on)
+		schedule_delayed_work(&m->rfkill, HZ);
+	else
+		cancel_delayed_work(&m->rfkill);
+}
+
+/* What a driver says about where which channel may be used. */
+void
+linuxkpi_wiphy_regulatory(struct wiphy *w, const struct linuxkpi_ieee80211_regdomain *r)
+{
+	struct ieee80211_channel *c;
+	const struct ieee80211_reg_rule *u;
+	int b, i, k, f;
+
+	for (b = 0; b < NUM_NL80211_BANDS; b++)
+		for (i = 0; w->bands[b] != NULL && i < w->bands[b]->n_channels; i++) {
+			c = &w->bands[b]->channels[i];
+			f = c->center_freq * 1000;
+			for (k = 0, u = NULL; k < r->n_reg_rules && u == NULL; k++)
+				if (f - 10000 >= r->reg_rules[k].freq_range.start_freq_khz && f + 10000 <= r->reg_rules[k].freq_range.end_freq_khz)
+					u = &r->reg_rules[k];
+			if (u == NULL) {
+				c->flags |= IEEE80211_CHAN_DISABLED;
+				continue;
+			}
+			if (u->flags & NL80211_RRF_NO_IR)
+				c->flags |= IEEE80211_CHAN_NO_IR;
+			if (u->flags & NL80211_RRF_DFS)
+				c->flags |= IEEE80211_CHAN_RADAR;
+			if (u->flags & NL80211_RRF_NO_OFDM)
+				c->flags |= IEEE80211_CHAN_NO_OFDM;
+			if (u->freq_range.max_bandwidth_khz < 40000)
+				c->flags |= IEEE80211_CHAN_NO_HT40;
+			if (u->freq_range.max_bandwidth_khz < 80000)
+				c->flags |= IEEE80211_CHAN_NO_80MHZ;
+			if (u->freq_range.max_bandwidth_khz < 160000)
+				c->flags |= IEEE80211_CHAN_NO_160MHZ;
+		}
+}
+
+void
+linuxkpi_ieee80211_rx_ba_offl(struct ieee80211_vif *v, uint8_t tid, bool on)
+{
+	struct lxm *m = MVIF(v)->m;
+
+	if (m->net != NULL && tid < 8)
+		lxn_ba_offl(m->net, tid, on);
 }
 
 void

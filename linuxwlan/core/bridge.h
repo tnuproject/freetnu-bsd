@@ -57,7 +57,7 @@ struct lx_bss {
 	uint8_t		tsf[8];
 	uint8_t		rates[16];		/* 500 kbit/s; 0x80: basic */
 	uint8_t		nrates;
-	uint8_t		qos, short_slot, short_preamble, protect, mfp;
+	uint8_t		qos, short_slot, short_preamble, protect, mfp, rsn;
 	uint16_t	ht;			/* 0: none */
 	uint8_t		ht_mcs[10], ht_ampdu, ht_tx;
 	uint16_t	ht_mode;		/* of the operation element */
@@ -130,6 +130,7 @@ void	 lxn_scan_done(struct lxn *);
 void	 lxn_event(struct lxn *, int);
 void	 lxn_ba_wanted(struct lxn *, int tid);
 void	 lxn_ba_unwanted(struct lxn *, int tid);
+void	 lxn_ba_offl(struct lxn *, int tid, int on);	/* the firmware has agreed by itself to receive */
 void	 lxn_room(struct lxn *);
 
 #endif

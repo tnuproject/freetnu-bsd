@@ -4,6 +4,7 @@
  */
 #include "../include/lx.h"
 #include <linux/skbuff.h>
+#include <net/page_pool/helpers.h>
 #include <linux/netdevice.h>
 #include <linux/etherdevice.h>
 #include <freetnu.h>
@@ -249,6 +250,19 @@ skb_move(struct sk_buff *s, unsigned int head, unsigned int room)
 	return (0);
 }
 
+/* A copy with so much room before it. */
+struct sk_buff *
+skb_realloc_headroom(struct sk_buff *o, unsigned int head)
+{
+	struct sk_buff *s = skb_copy(o, GFP_ATOMIC);
+
+	if (s != NULL && skb_headroom(s) < head && pskb_expand_head(s, head - skb_headroom(s), 0, GFP_ATOMIC) != 0) {
+		kfree_skb(s);
+		return (NULL);
+	}
+	return (s);
+}
+
 int
 pskb_expand_head(struct sk_buff *s, int head, int tail, gfp_t f)
 {
@@ -318,3 +332,16 @@ void skb_queue_splice_tail_init(struct sk_buff_head *f, struct sk_buff_head *q) 
 
 const unsigned char rfc1042_header[6] __aligned(2) = { 0xaa, 0xaa, 0x03, 0x00, 0x00, 0x00 };
 const unsigned char bridge_tunnel_header[6] __aligned(2) = { 0xaa, 0xaa, 0x03, 0x00, 0x00, 0xf8 };
+
+struct page_pool *
+page_pool_create(const struct page_pool_params *p)
+{
+	struct page_pool *q = kzalloc(sizeof(*q), GFP_KERNEL);
+
+	if (q == NULL)
+		return (ERR_PTR(-ENOMEM));
+	q->p = *p;
+	return (q);
+}
+
+void page_pool_destroy(struct page_pool *q) { kfree(q); }

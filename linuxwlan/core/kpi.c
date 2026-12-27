@@ -621,3 +621,36 @@ lx_kasprintf(int flags, const char *f, ...)
 	va_end(ap);
 	return (b);
 }
+
+/* "00 11 22 ...  ascii" */
+int
+hex_dump_to_buffer(const void *p, size_t n, int row, int group, char *b, size_t size, bool ascii)
+{
+	const uint8_t *d = p;
+	int i, at = 0;
+
+	n = min_t(size_t, n, row);
+	for (i = 0; i < n; i++)
+		at += lx_scnprintf(b + at, size - at, "%02x ", d[i]);
+	if (ascii) {
+		at += lx_scnprintf(b + at, size - at, " ");
+		for (i = 0; i < n; i++)
+			at += lx_scnprintf(b + at, size - at, "%c", d[i] >= 32 && d[i] < 127 ? d[i] : '.');
+	}
+	return (at);
+}
+
+int
+lx_strcasecmp(const char *a, const char *b)
+{
+	int x, y;
+
+	do {
+		x = *a++, y = *b++;
+		if (x >= 'A' && x <= 'Z')
+			x += 32;
+		if (y >= 'A' && y <= 'Z')
+			y += 32;
+	} while (x == y && x != 0);
+	return (x - y);
+}

@@ -26,7 +26,7 @@ id_fits(const struct pci_device_id *i, const struct pci_attach_args *pa)
 static struct pci_driver *
 driver_for(const struct pci_attach_args *pa, const struct pci_device_id **id)
 {
-	struct pci_driver *const *d;
+	struct pci_driver **d;
 	const struct pci_device_id *i;
 
 	for (d = lx_pci_drivers; *d != NULL; d++)
@@ -130,20 +130,40 @@ lxp_detach(struct device *self, int flags)
 	return (0);
 }
 
+static int old_suspend(struct device *d) { return (to_pci_dev(d)->driver->suspend(to_pci_dev(d), PMSG_SUSPEND)); }
+static int old_resume(struct device *d) { return (to_pci_dev(d)->driver->resume(to_pci_dev(d))); }
+
 /* Going to sleep and coming back: as if the card had been taken out. */
 static int
 lxp_activate(struct device *self, int act)
 {
-	if (((struct pci_dev *)self)->driver == NULL)
+	static const struct dev_pm_ops old = { .suspend = old_suspend, .resume = old_resume };
+	struct pci_driver *d = ((struct pci_dev *)self)->driver;
+
+	if (d == NULL)
 		return (0);
 	if (act == DVACT_QUIESCE || act == DVACT_WAKEUP)
-		return (lx_net_power(self, ((struct pci_dev *)self)->driver->driver.pm, act == DVACT_WAKEUP));
+		return (lx_net_power(self, d->suspend != NULL && d->resume != NULL ? &old : d->driver.pm, act == DVACT_WAKEUP));
 	return (0);
 }
 
 static const struct cfattach lxp_ca = { sizeof(struct pci_dev), lxp_match, lxp_attach, lxp_detach, lxp_activate };
 static struct cfdriver lxp_cd = { NULL, NULL, DV_IFNET };
 static char lxp_name[16];
+
+int
+lx_pci_register(struct pci_driver *d)
+{
+	int i;
+
+	for (i = 0; lx_pci_drivers[i] != NULL; i++)
+		if (lx_pci_drivers[i] == d)
+			return (0);
+	if (i + 1 >= lx_pci_room)
+		return (-ENOSPC);
+	lx_pci_drivers[i] = d;
+	return (0);
+}
 
 int
 lx_pci_start(void)

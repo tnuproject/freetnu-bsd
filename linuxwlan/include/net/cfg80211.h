@@ -1155,6 +1155,7 @@ enum wiphy_flags {
 	WIPHY_FLAG_4ADDR_STATION		= BIT(15),
 	WIPHY_FLAG_SUPPORTS_MLO			= BIT(16),
 	WIPHY_FLAG_DISABLE_WEXT			= BIT(17),
+	WIPHY_FLAG_SUPPORTS_5_10_MHZ		= BIT(18),
 };
 
 struct wiphy_work;
@@ -1442,16 +1443,17 @@ rfkill_soft_blocked(int rfkill)
 	return (false);
 }
 
+void linuxkpi_wiphy_rfkill_poll(struct wiphy *, bool);
 static __inline void
 wiphy_rfkill_start_polling(struct wiphy *wiphy)
 {
-	TODO();
+	linuxkpi_wiphy_rfkill_poll(wiphy, true);
 }
 
 static __inline void
 wiphy_rfkill_stop_polling(struct wiphy *wiphy)
 {
-	TODO();
+	linuxkpi_wiphy_rfkill_poll(wiphy, false);
 }
 
 static __inline int
@@ -1558,8 +1560,7 @@ cfg80211_chandef_create(struct cfg80211_chan_def *chandef,
 static __inline bool
 cfg80211_chandef_valid(const struct cfg80211_chan_def *chandef)
 {
-	TODO();
-	return (false);
+	return (chandef->chan != NULL && chandef->center_freq1 != 0);
 }
 
 static inline enum nl80211_channel_type
@@ -1613,16 +1614,15 @@ static __inline bool
 cfg80211_chandef_identical(const struct cfg80211_chan_def *chandef_1,
     const struct cfg80211_chan_def *chandef_2)
 {
-	TODO();
-	return (false);
+	return (chandef_1->chan == chandef_2->chan && chandef_1->width == chandef_2->width &&
+	    chandef_1->center_freq1 == chandef_2->center_freq1 && chandef_1->center_freq2 == chandef_2->center_freq2);
 }
 
 static __inline bool
 cfg80211_chandef_usable(struct wiphy *wiphy,
     const struct cfg80211_chan_def *chandef, uint32_t flags)
 {
-	TODO();
-	return (false);
+	return (cfg80211_chandef_valid(chandef) && (chandef->chan->flags & (IEEE80211_CHAN_DISABLED | flags)) == 0);
 }
 
 static __inline void
@@ -1787,8 +1787,7 @@ regulatory_hint(struct wiphy *wiphy, const uint8_t *alpha2)
 static __inline const char *
 reg_initiator_name(enum nl80211_reg_initiator initiator)
 {
-	TODO();
-	return (NULL);
+	return ("the driver");
 }
 
 static __inline struct linuxkpi_ieee80211_regdomain *
@@ -1801,16 +1800,11 @@ rtnl_dereference(const struct linuxkpi_ieee80211_regdomain *regd)
 static __inline struct ieee80211_reg_rule *
 freq_reg_info(struct wiphy *wiphy, uint32_t center_freq)
 {
-	TODO();
-	return (NULL);
+	return (ERR_PTR(-ERANGE));	/* (nobody has said in which country this is) */
 }
 
-static __inline void
-wiphy_apply_custom_regulatory(struct wiphy *wiphy,
-    const struct linuxkpi_ieee80211_regdomain *regd)
-{
-	TODO();
-}
+void linuxkpi_wiphy_regulatory(struct wiphy *, const struct linuxkpi_ieee80211_regdomain *);
+#define wiphy_apply_custom_regulatory(w, r)	linuxkpi_wiphy_regulatory(w, r)
 
 static __inline char *
 wiphy_name(struct wiphy *wiphy)
@@ -2141,8 +2135,8 @@ static __inline bool
 cfg80211_reg_can_beacon(struct wiphy *wiphy, struct cfg80211_chan_def *chandef,
     enum nl80211_iftype iftype)
 {
-	TODO();
-	return (false);
+	return (cfg80211_chandef_valid(chandef) &&
+	    (chandef->chan->flags & (IEEE80211_CHAN_DISABLED | IEEE80211_CHAN_NO_IR | IEEE80211_CHAN_RADAR)) == 0);
 }
 
 static __inline void
@@ -2245,8 +2239,11 @@ cfg80211_rx_unprot_mlme_mgmt(struct net_device *ndev, const uint8_t *hdr,
 static inline const struct wiphy_iftype_ext_capab *
 cfg80211_get_iftype_ext_capa(struct wiphy *wiphy, enum nl80211_iftype iftype)
 {
+	int i;
 
-	TODO();
+	for (i = 0; i < wiphy->num_iftype_ext_capab; i++)
+		if (wiphy->iftype_ext_capab[i].iftype == iftype)
+			return (&wiphy->iftype_ext_capab[i]);
 	return (NULL);
 }
 

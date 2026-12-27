@@ -46,6 +46,8 @@
 #define HAVE_GROUP	2
 #define HAVE_IGTK	4
 
+void	 ieee80211_input_ba_gap_timeout(void *);
+
 struct lxn {
 	struct ieee80211com	 ic;		/* the first */
 	struct lxm		*m;
@@ -76,6 +78,7 @@ struct lxn {
 
 	struct task		 ba_task;
 	uint16_t		 rx_on, rx_off;		/* by tid */
+	uint16_t		 rx_offl;		/* agreed by the firmware: begins with the next frame */
 	uint16_t		 tx_ask, tx_run, tx_off, tx_asked;
 	time_t			 tx_not_before[8];
 
@@ -121,6 +124,7 @@ bss(struct lxn *n, struct lx_bss *b)
 	b->short_slot = (ic->ic_flags & IEEE80211_F_SHSLOT) != 0;
 	b->short_preamble = (ic->ic_flags & IEEE80211_F_SHPREAMBLE) != 0;
 	b->protect = (ic->ic_flags & IEEE80211_F_USEPROT) != 0;
+	b->rsn = (ic->ic_flags & IEEE80211_F_RSNON) != 0;
 	b->mfp = (ni->ni_flags & IEEE80211_NODE_MFP) != 0;
 	for (i = 0; i < 4; i++) {
 		const struct ieee80211_edca_ac_params *p = &ic->ic_edca_ac[ac[i]];
@@ -321,7 +325,7 @@ state_run(void *a)
 		bss(n, &b);
 		n->joined = 1;
 		n->have = 0;
-		n->rx_on = n->rx_off = n->tx_ask = n->tx_run = n->tx_off = n->tx_asked = 0;
+		n->rx_on = n->rx_off = n->rx_offl = n->tx_ask = n->tx_run = n->tx_off = n->tx_asked = 0;
 		memset(n->tx_not_before, 0, sizeof(n->tx_not_before));
 		n->heard = getuptime();
 		e = lxm_join(n->m, &b);
@@ -481,6 +485,69 @@ lxn_rx_ba_stop(struct ieee80211com *ic, struct ieee80211_node *ni, uint8_t tid)
 	n->rx_off |= 1 << tid;
 	n->rx_on &= ~(1 << tid);
 	add(n, &n->ba_task);
+}
+
+/*
+ * Some firmware answers the access point by itself and only tells. The frames
+ * come as they were received, so they are put in order here all the same.
+ */
+static void
+offl_end(struct ieee80211_rx_ba *ba)
+{
+	int i;
+
+	ba->ba_state = IEEE80211_BA_INIT;
+	timeout_del(&ba->ba_to);
+	timeout_del(&ba->ba_gap_to);
+	ba->ba_gapwait = 0;
+	if (ba->ba_buf == NULL)
+		return;
+	for (i = 0; i < IEEE80211_BA_MAX_WINSZ; i++)
+		m_freem(ba->ba_buf[i].m);
+	free(ba->ba_buf, M_DEVBUF, IEEE80211_BA_MAX_WINSZ * sizeof(*ba->ba_buf));
+	ba->ba_buf = NULL;
+}
+
+void
+lxn_ba_offl(struct lxn *n, int tid, int on)
+{
+	int s = splnet();
+
+	n->rx_offl &= ~(1 << tid);
+	if (tid < 8 && n->ic.ic_state == IEEE80211_S_RUN) {
+		if (n->ic.ic_bss->ni_rx_ba[tid].ba_state != IEEE80211_BA_INIT)
+			offl_end(&n->ic.ic_bss->ni_rx_ba[tid]);
+		if (on)
+			n->rx_offl |= 1 << tid;
+	}
+	splx(s);
+}
+
+static void
+offl_begin(struct lxn *n, struct ieee80211_node *ni, const struct ieee80211_frame *wh)
+{
+	int tid = ieee80211_get_qos(wh) & IEEE80211_QOS_TID;
+	struct ieee80211_rx_ba *ba = &ni->ni_rx_ba[tid];
+
+	if (tid >= 8 || !(n->rx_offl & (1 << tid)) || ni != n->ic.ic_bss || IEEE80211_IS_MULTICAST(wh->i_addr1))
+		return;
+	n->rx_offl &= ~(1 << tid);
+	if (ba->ba_state != IEEE80211_BA_INIT)
+		return;
+	ba->ba_buf = malloc(IEEE80211_BA_MAX_WINSZ * sizeof(*ba->ba_buf), M_DEVBUF, M_NOWAIT | M_ZERO);
+	if (ba->ba_buf == NULL)
+		return;
+	ba->ba_ni = ni;
+	ba->ba_timeout_val = 0;
+	timeout_set(&ba->ba_to, ieee80211_rx_ba_timeout, ba);
+	timeout_set(&ba->ba_gap_to, ieee80211_input_ba_gap_timeout, ba);
+	ba->ba_gapwait = 0;
+	ba->ba_winsize = IEEE80211_BA_MAX_WINSZ;
+	ba->ba_params = 0;
+	ba->ba_winstart = letoh16(*(const uint16_t *)wh->i_seq) >> IEEE80211_SEQ_SEQ_SHIFT;
+	ba->ba_winend = (ba->ba_winstart + ba->ba_winsize - 1) & 0xfff;
+	ba->ba_head = 0;
+	ba->ba_state = IEEE80211_BA_AGREED;
 }
 
 /* The access point has agreed. */
@@ -897,6 +964,8 @@ lxn_rx(struct lxn *n, void *b, const struct lx_rx *r)
 	}
 	if (r->ordered)
 		rxi.rxi_flags |= IEEE80211_RXI_AMPDU_DONE;
+	if (n->rx_offl != 0 && ieee80211_has_qos(wh))
+		offl_begin(n, ni, wh);
 #if NBPFILTER > 0
 	if (ic->ic_rawbpf != NULL)
 		bpf_mtap(ic->ic_rawbpf, m, BPF_DIRECTION_IN);

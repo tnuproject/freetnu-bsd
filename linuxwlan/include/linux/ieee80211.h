@@ -474,6 +474,10 @@ enum ieee80211_tx_info_flags {
 	IEEE80211_TX_CTL_RATE_CTRL_PROBE	= BIT(18),
 	IEEE80211_TX_CTL_LDPC			= BIT(19),
 	IEEE80211_TX_CTL_STBC			= BIT(20),
+#if defined(__FreeTNU__)
+	IEEE80211_TX_CTL_CLEAR_PS_FILT		= BIT(21),
+	IEEE80211_TX_CTL_NO_PS_BUFFER		= BIT(22),
+#endif
 } __packed;
 
 #define	IEEE80211_TX_INFO_FLAGS						\
@@ -1410,5 +1414,16 @@ ieee80211_get_qos_ctl(struct ieee80211_hdr *hdr)
         else
                 return (u8 *)hdr + 24;
 }
+
+#if defined(__FreeTNU__)
+#define IEEE80211_FCTL_RETRY		(IEEE80211_FC1_RETRY << 8)
+#define IEEE80211_STYPE_NULLFUNC	IEEE80211_FC0_SUBTYPE_NODATA
+#define IEEE80211_STYPE_PSPOLL		IEEE80211_FC0_SUBTYPE_PS_POLL
+#define IEEE80211_MIN_AMPDU_BUF		0x8
+#define IEEE80211_HT_OP_MODE_NON_GF_STA_PRSNT	0x0004
+static inline bool ieee80211_is_ack(__le16 fc) { return ((le16_to_cpu(fc) & 0x00fc) == 0x00d4); }
+static inline bool ieee80211_is_atim(__le16 fc) { return ((le16_to_cpu(fc) & 0x00fc) == 0x0090); }
+static inline bool ieee80211_has_moredata(__le16 fc) { return ((le16_to_cpu(fc) & IEEE80211_FCTL_MOREDATA) != 0); }
+#endif
 
 #endif	/* _LINUXKPI_LINUX_IEEE80211_H */

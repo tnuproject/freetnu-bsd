@@ -18,6 +18,7 @@ struct msta {
 #define MVIF(v)	container_of(v, struct mvif, vif)
 #define MSTA(s)	container_of(s, struct msta, sta)
 
+const struct ieee80211_ops *hw_ops(struct ieee80211_hw *);
 struct lx_rate *lx_rate_new(struct ieee80211_hw *, struct ieee80211_sta *, int band);
 void	lx_rate_choose(struct ieee80211_hw *, struct ieee80211_sta *, struct sk_buff *, struct ieee80211_tx_info *);
 void	lx_rate_result(struct ieee80211_sta *, struct ieee80211_tx_info *);

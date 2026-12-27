@@ -57,6 +57,9 @@ struct pci_dev {
 #define PCI_VENDOR_ID_ATHEROS	0x168c
 #define PCI_VENDOR_ID_QCOM	0x17cb
 #define PCI_VENDOR_ID_MEDIATEK	0x14c3
+#define PCI_VENDOR_ID_ATTANSIC	0x1969
+#define PCI_VENDOR_ID_QMI	0x1a32
+#define PCI_VENDOR_ID_UBIQUITI	0x0777
 #define PCI_VENDOR_ID_ITTIM	0x0b48
 #define PCI_VENDOR_ID_AZWAVE	0x1a3b
 #define PCI_VENDOR_ID_FOXCONN	0x105b
@@ -94,10 +97,13 @@ struct pci_driver {
 	void			(*shutdown)(struct pci_dev *);
 	const struct pci_error_handlers *err_handler;
 	struct device_driver	  driver;
+	int			(*suspend)(struct pci_dev *, pm_message_t);	/* (or in driver.pm) */
+	int			(*resume)(struct pci_dev *);
 };
 /* The build makes the list of a module's drivers from these (tools/mkwlan.py). */
 #define module_pci_driver(d)	extern struct pci_driver lx_pci_##d __attribute__((alias(#d)))
-#define pci_register_driver(d)	0
+int	lx_pci_register(struct pci_driver *);
+#define pci_register_driver(d)	lx_pci_register(d)
 #define pci_unregister_driver(d) do { } while (0)
 
 #define PCI_D0			0
@@ -202,7 +208,8 @@ void __iomem * const *pcim_iomap_table(struct pci_dev *);
 #define pci_restore_state(p)		do { } while (0)
 #define pci_enable_wake(p, s, e)	0
 #define pci_wake_from_d3(p, e)		0
-#define pci_disable_link_state(p, s)	pcie_aspm_off(p)
+#define pci_disable_link_state(p, s)	(pcie_aspm_off(p), 0)
+#define pci_choose_state(p, s)		(0)
 #define pci_disable_link_state_locked(p, s) pcie_aspm_off(p)
 #define pci_enable_link_state(p, s)	0
 #define pcie_aspm_enabled(p)		true

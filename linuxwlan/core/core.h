@@ -10,8 +10,10 @@ struct usb_driver;
 
 /* made by tools/mkwlan.py for each image */
 extern const char lx_family[];			/* "rtw88" */
-extern struct pci_driver *const lx_pci_drivers[];	/* NULL at the end */
-extern struct usb_driver *const lx_usb_drivers[];
+#define LX_MORE	8				/* drivers that lx_inits brings */
+extern struct pci_driver *lx_pci_drivers[];	/* NULL at the end */
+extern struct usb_driver *lx_usb_drivers[];
+extern const int lx_pci_room, lx_usb_room;	/* so many go in */
 extern int (*const lx_inits[])(void);
 
 extern int lx_debug;

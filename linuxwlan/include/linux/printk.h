@@ -47,6 +47,7 @@ void	lx_printk(const char *, ...);
 #define dump_stack()		do { } while (0)
 
 enum { DUMP_PREFIX_NONE, DUMP_PREFIX_ADDRESS, DUMP_PREFIX_OFFSET };
+int	hex_dump_to_buffer(const void *, size_t, int, int, char *, size_t, bool);
 #define print_hex_dump(l, p, t, w, g, b, n, a)		do { } while (0)
 #define print_hex_dump_bytes(p, t, b, n)		do { } while (0)
 #define print_hex_dump_debug(p, t, w, g, b, n, a)	do { } while (0)

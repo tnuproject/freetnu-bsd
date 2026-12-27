@@ -47,6 +47,7 @@ struct net_device {
 	bool		 threaded;
 	void		*priv;
 };
+enum tc_setup_type { TC_SETUP_BLOCK, TC_SETUP_FT };
 struct net_device_path_ctx;
 struct net_device_path;
 

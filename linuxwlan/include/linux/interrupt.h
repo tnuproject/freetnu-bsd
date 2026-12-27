@@ -55,6 +55,7 @@ void	tasklet_schedule(struct tasklet_struct *);
 void	tasklet_kill(struct tasklet_struct *);
 void	tasklet_disable(struct tasklet_struct *);
 void	tasklet_enable(struct tasklet_struct *);
+#define tasklet_disable_in_atomic tasklet_disable
 #define tasklet_hi_schedule	tasklet_schedule
 
 #endif

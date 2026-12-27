@@ -180,7 +180,8 @@ struct usb_driver {
 };
 /* The build makes the list of a module's drivers from these (tools/mkwlan.py). */
 #define module_usb_driver(d)	extern struct usb_driver lx_usb_##d __attribute__((alias(#d)))
-#define usb_register(d)		0
+int	lx_usb_register(struct usb_driver *);
+#define usb_register(d)		lx_usb_register(d)
 #define usb_deregister(d)	do { } while (0)
 
 #endif
