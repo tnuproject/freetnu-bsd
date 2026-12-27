@@ -2388,7 +2388,7 @@ ieee80211_disconnect(struct ieee80211_vif *vif, bool _x)
 static __inline void
 ieee80211_channel_switch_disconnect(struct ieee80211_vif *vif)
 {
-	TODO();
+	linuxkpi_ieee80211_connection_loss(vif);
 }
 
 static __inline uint32_t
