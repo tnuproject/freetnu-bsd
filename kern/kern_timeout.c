@@ -48,6 +48,10 @@
 #include <sys/kcov.h>
 #endif
 
+#ifdef __FreeTNU__
+#include <freetnu.h>
+#endif
+
 struct timeout_ctx {
 	struct circq		*tctx_todo;
 	struct timeout		*tctx_running;
@@ -693,7 +697,11 @@ timeout_run(struct timeout_ctx *tctx, struct timeout *to)
 #if NKCOV > 0
 	kcov_remote_enter(KCOV_REMOTE_COMMON, kcov_process);
 #endif
+#ifdef __FreeTNU__
+	freetnu_guard(fn, arg, "timeout");
+#else
 	fn(arg);
+#endif
 #if NKCOV > 0
 	kcov_remote_leave(KCOV_REMOTE_COMMON, kcov_process);
 #endif

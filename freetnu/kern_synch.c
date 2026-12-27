@@ -172,6 +172,39 @@ freetnu_survived(void)
 	splx(IPL_NONE);
 }
 
+/*
+ * The same for work that is called through freetnu_guard() and the like: the
+ * task goes on, at the level it was at (kernel/src/guard.rs). The locks and
+ * the timeouts of what failed stay as they are.
+ */
+uint64_t
+freetnu_level(void)
+{
+	struct cpu_info *ci = curcpu();
+
+	return ((uint64_t)(ci->ci_ilevel & 0xff) |
+	    (uint64_t)(ci->ci_idepth & 0xffff) << 8 |
+	    (uint64_t)(freetnu_softintr_state() & 1) << 24 |
+	    (uint64_t)(uint32_t)ci->ci_mutex_level << 32);
+}
+
+void
+freetnu_recover(uint64_t level)
+{
+	struct cpu_info *ci = curcpu();
+	int i;
+
+	panicstr = NULL;
+	ci->ci_panicbuf[0] = '\0';
+	i = setup_slot(curproc);
+	if (i >= 0 && curproc != NULL)
+		setups[i].p = NULL;
+	freetnu_softintr_reset(level >> 24 & 1);
+	ci->ci_mutex_level = level >> 32;
+	ci->ci_idepth = level >> 8 & 0xffff;
+	ci->ci_ilevel = level & 0xff;
+}
+
 int
 tsleep_nsec(const volatile void *ident, int priority, const char *wmesg,
     uint64_t nsecs)

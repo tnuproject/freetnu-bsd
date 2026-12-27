@@ -95,6 +95,10 @@ TAILQ_HEAD(, deferred_config) mountroot_config_queue =
 
 void *config_rootsearch(cfmatch_t, char *, void *);
 void config_process_deferred_children(struct device *);
+#ifdef __FreeTNU__
+void config_drop_deferred(struct device *);
+static void config_deferred_run(void *);
+#endif
 
 struct devicelist alldevs =		/* list of all devices */
     TAILQ_HEAD_INITIALIZER(alldevs);
@@ -430,7 +434,23 @@ config_attach(struct device *parent, void *match, void *aux, cfprint_t print)
 		}
 	}
 	device_register(dev, aux);
+#ifdef __FreeTNU__
+	if (freetnu_guard_attach(ca->ca_attach, parent, dev, aux,
+	    dev->dv_xname)) {
+		/* It is not there for anybody; what it has of memory stays. */
+		TAILQ_REMOVE(&alldevs, dev, dv_list);
+		cd->cd_devs[dev->dv_unit] = NULL;
+		config_drop_deferred(dev);
+		mtx_enter(&autoconf_attdet_mtx);
+		if (--autoconf_attdet == 0)
+			wakeup(&autoconf_attdet);
+		autoconf_serial++;
+		mtx_leave(&autoconf_attdet_mtx);
+		return (NULL);
+	}
+#else
 	(*ca->ca_attach)(parent, dev, aux);
+#endif
 	config_process_deferred_children(dev);
 #if NHOTPLUG > 0
 	if (!cold)
@@ -444,6 +464,36 @@ config_attach(struct device *parent, void *match, void *aux, cfprint_t print)
 	mtx_leave(&autoconf_attdet_mtx);
 	return (dev);
 }
+
+#ifdef __FreeTNU__
+/* The attach function of `dev` failed: nothing of it is called later. */
+void
+config_drop_deferred(struct device *dev)
+{
+	struct deferred_config *dc, *ndc;
+
+	for (dc = TAILQ_FIRST(&deferred_config_queue); dc != NULL; dc = ndc) {
+		ndc = TAILQ_NEXT(dc, dc_queue);
+		if (dc->dc_dev == dev) {
+			TAILQ_REMOVE(&deferred_config_queue, dc, dc_queue);
+			config_pending_decr();
+		}
+	}
+	for (dc = TAILQ_FIRST(&mountroot_config_queue); dc != NULL; dc = ndc) {
+		ndc = TAILQ_NEXT(dc, dc_queue);
+		if (dc->dc_dev == dev)
+			TAILQ_REMOVE(&mountroot_config_queue, dc, dc_queue);
+	}
+}
+
+static void
+config_deferred_run(void *arg)
+{
+	struct deferred_config *dc = arg;
+
+	(*dc->dc_func)(dc->dc_dev);
+}
+#endif
 
 struct device *
 config_make_softc(struct device *parent, struct cfdata *cf)
@@ -758,7 +808,12 @@ config_process_deferred_children(struct device *parent)
 		ndc = TAILQ_NEXT(dc, dc_queue);
 		if (dc->dc_dev->dv_parent == parent) {
 			TAILQ_REMOVE(&deferred_config_queue, dc, dc_queue);
+#ifdef __FreeTNU__
+			freetnu_guard(config_deferred_run, dc,
+			    dc->dc_dev->dv_xname);
+#else
 			(*dc->dc_func)(dc->dc_dev);
+#endif
 			free(dc, M_DEVBUF, sizeof(*dc));
 			config_pending_decr();
 		}
@@ -776,7 +831,11 @@ config_process_deferred_mountroot(void)
 
 	while ((dc = TAILQ_FIRST(&mountroot_config_queue)) != NULL) {
 		TAILQ_REMOVE(&mountroot_config_queue, dc, dc_queue);
+#ifdef __FreeTNU__
+		freetnu_guard(config_deferred_run, dc, dc->dc_dev->dv_xname);
+#else
 		(*dc->dc_func)(dc->dc_dev);
+#endif
 		free(dc, M_DEVBUF, sizeof(*dc));
 	}
 }

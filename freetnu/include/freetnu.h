@@ -62,6 +62,10 @@ void	freetnu_kwakeup(const volatile void *chan, int one);
 void	freetnu_yield(void);
 void	freetnu_kthread_spawn(void (*)(void *), void *, const char *name);
 void	freetnu_kthread_exit(void) __dead;
+/* fn(arg), and back here (not 0) if it panics or faults: src/guard.rs */
+int	freetnu_guard(void (*)(void *), void *, const char *name);
+int	freetnu_guard_attach(void (*)(struct device *, struct device *, void *),
+	    struct device *, struct device *, void *, const char *name);
 
 /* PCI configuration space and interrupts */
 uint32_t freetnu_pci_read(int bus, int dev, int func, int reg);
@@ -99,6 +103,8 @@ void	freetnu_bsd_start(void);	/* first thread: the rest */
 
 struct proc;
 void	freetnu_softintr_run(void);
+uint32_t freetnu_softintr_state(void);
+void	freetnu_softintr_reset(uint32_t);
 void	freetnu_cpu_init(void);
 void	freetnu_clock_init(void);
 void	freetnu_kthread_run_deferred(void);

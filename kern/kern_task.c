@@ -30,6 +30,10 @@
 #include <sys/kcov.h>
 #endif
 
+#ifdef __FreeTNU__
+#include <freetnu.h>
+#endif
+
 #ifdef WITNESS
 
 static struct lock_type taskq_lock_type = {
@@ -441,7 +445,11 @@ taskq_thread(void *xtq)
 #if NKCOV > 0
 		kcov_remote_enter(KCOV_REMOTE_COMMON, work.t_process);
 #endif
+#ifdef __FreeTNU__
+		freetnu_guard(work.t_func, work.t_arg, tq->tq_name);
+#else
 		(*work.t_func)(work.t_arg);
+#endif
 #if NKCOV > 0
 		kcov_remote_leave(KCOV_REMOTE_COMMON, work.t_process);
 #endif

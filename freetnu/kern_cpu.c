@@ -139,6 +139,19 @@ freetnu_softintr_run(void)
 	si_running = 0;
 }
 
+/* Are they running, and back to that after a failure in one of them. */
+uint32_t
+freetnu_softintr_state(void)
+{
+	return (si_running != 0);
+}
+
+void
+freetnu_softintr_reset(uint32_t running)
+{
+	si_running = running;
+}
+
 /* An interrupt handler established at `level` starts and ends. */
 int
 freetnu_intr_enter(int level)
