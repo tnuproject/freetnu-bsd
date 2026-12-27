@@ -391,6 +391,14 @@ _bus_dmamap_sync(bus_dma_tag_t t, bus_dmamap_t map, bus_addr_t addr,
 	bus_size_t off, len;
 	int i;
 
+#ifdef __aarch64__
+	/*
+	 * Devices see memory as the processors do, but the processor may
+	 * read what is behind a descriptor before the descriptor, and what
+	 * it wrote may arrive in another order.
+	 */
+	membar_sync();
+#endif
 	if (map->_dm_npages == 0)
 		return;
 	for (i = 0; i < map->dm_nsegs && size > 0; i++) {
@@ -412,6 +420,9 @@ _bus_dmamap_sync(bus_dma_tag_t t, bus_dmamap_t map, bus_addr_t addr,
 			memcpy((void *)(sg->_ds_va + off),
 			    (void *)(sg->_ds_bounce_va + off), len);
 	}
+#ifdef __aarch64__
+	membar_sync();
+#endif
 }
 
 /*

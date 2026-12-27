@@ -1,0 +1,3 @@
+What the drivers need of a 64-bit ARM processor. This directory comes before
+the others in the search for headers (kernel/build.rs): a header here takes the
+place of the one in ../machine; all the others there are the same for both.

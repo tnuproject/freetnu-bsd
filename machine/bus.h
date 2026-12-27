@@ -476,6 +476,9 @@ static inline void
 bus_space_barrier(bus_space_tag_t space, bus_space_handle_t
     handle, bus_size_t offset, bus_size_t length, int flags)
 {
+#ifdef __aarch64__
+	__asm volatile("dsb osh" ::: "memory");
+#else
 	switch (flags) {
 	case (BUS_SPACE_BARRIER_READ|BUS_SPACE_BARRIER_WRITE):
 		__asm volatile("mfence" ::: "memory");
@@ -487,6 +490,7 @@ bus_space_barrier(bus_space_tag_t space, bus_space_handle_t
 		__asm volatile("lfence" ::: "memory");
 		break;
 	}
+#endif
 }
 
 #define	BUS_SPACE_MAP_CACHEABLE		0x0001

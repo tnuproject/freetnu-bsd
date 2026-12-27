@@ -10,6 +10,7 @@ FreeTNU has this repository as the submodule `kernel/compat/bsd`.
 | `dev/pci/drm/` | OpenBSD's DRM: Intel, Radeon and AMDGPU graphics |
 | `fromlinux/` | Linux's `xe` driver (Intel graphics from Lunar Lake on) and `nouveau` (NVIDIA). Only files with the MIT licence; headers of nouveau that name no licence are written anew |
 | `freetnu/` | FreeTNU's own part: OpenBSD's kernel interfaces (memory, interrupts, bus access, sleeping, firmware) on top of the Rust kernel |
+| `arm/` | headers that take the place of those of the same name on 64-bit ARM (network, Wi-Fi and USB drivers; not the graphics) |
 | `freetnu/conf/FREETNU` | which drivers are built |
 | `freetnu/gen/` | written by `tools/bsd_config.py` in the main repository |
 

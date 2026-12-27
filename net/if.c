@@ -3676,6 +3676,15 @@ if_rxr_init(struct if_rxring *rxr, u_int lwm, u_int hwm)
 	rxr->rxr_adjusted = ticks;
 	rxr->rxr_cwm = rxr->rxr_lwm = lwm;
 	rxr->rxr_hwm = hwm;
+#ifdef __FreeTNU__
+	/*
+	 * OpenBSD starts with a handful of buffers and adds one per tick
+	 * while the card runs out of them. Interrupts wait longer here (they
+	 * are off in system calls): a burst found no room and was lost, and
+	 * a connection stood still for a second at a time.
+	 */
+	rxr->rxr_cwm = max(lwm, min(hwm, 256));
+#endif
 }
 
 static inline void

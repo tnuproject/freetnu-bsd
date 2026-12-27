@@ -116,13 +116,19 @@ struct process;
 #ifdef __FreeTNU__
 /*
  * The current task's struct proc: FreeTNU's scheduler keeps the pointer in
- * its per-CPU block (PerCpu::bsd_curproc, at %gs:120). A task gets one the
+ * its per-CPU block (PerCpu::bsd_curproc, at 120 of it). A task gets one the
  * first time it asks (freetnu/kern_proc.c).
  */
 struct proc *freetnu_curproc(void);
+#ifdef __aarch64__
+#define curproc ({ struct proc *__cp;					\
+	__asm volatile("mrs %0, tpidr_el1; ldr %0, [%0, #120]" : "=r" (__cp)); \
+	__predict_true(__cp != NULL) ? __cp : freetnu_curproc(); })
+#else
 #define curproc ({ struct proc *__cp;					\
 	__asm volatile("movq %%gs:120,%0" : "=r" (__cp));		\
 	__predict_true(__cp != NULL) ? __cp : freetnu_curproc(); })
+#endif
 #else
 #define curproc curcpu()->ci_curproc
 #endif

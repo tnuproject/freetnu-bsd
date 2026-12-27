@@ -370,6 +370,10 @@ bus_space_map(bus_space_tag_t t, bus_addr_t bpa, bus_size_t size, int flags,
 	int error;
 	struct extent *ex;
 
+#ifdef __aarch64__
+	if (t == X86_BUS_SPACE_IO)	/* there are no ports */
+		return (EINVAL);
+#endif
 	/*
 	 * Pick the appropriate extent map.
 	 */
@@ -431,6 +435,10 @@ _bus_space_map(bus_space_tag_t t, bus_addr_t bpa, bus_size_t size, int flags,
     bus_space_handle_t *bshp)
 {
 
+#ifdef __aarch64__
+	if (t == X86_BUS_SPACE_IO)	/* there are no ports */
+		return (EINVAL);
+#endif
 	/*
 	 * For I/O space, just fill in the handle.
 	 */
@@ -455,6 +463,10 @@ bus_space_alloc(bus_space_tag_t t, bus_addr_t rstart, bus_addr_t rend,
 	u_long bpa;
 	int error;
 
+#ifdef __aarch64__
+	if (t == X86_BUS_SPACE_IO)	/* there are no ports */
+		return (EINVAL);
+#endif
 	/*
 	 * Pick the appropriate extent map.
 	 */
@@ -693,6 +705,10 @@ bus_space_subregion(bus_space_tag_t t, bus_space_handle_t bsh,
 	*nbshp = bsh + offset;
 	return (0);
 }
+
+#ifdef __aarch64__
+#include <machine/bus_access.h>
+#else
 
 u_int8_t
 x86_bus_space_io_read_1(bus_space_handle_t h, bus_size_t o)
@@ -1546,6 +1562,8 @@ x86_bus_space_mem_copy_8(bus_space_handle_t h1, bus_size_t o1,
 			    *(volatile u_int64_t *)(addr1);
 	}
 }
+
+#endif /* !__aarch64__ */
 
 void *
 x86_bus_space_mem_vaddr(bus_space_handle_t h)

@@ -324,7 +324,11 @@ void cpu_boot_secondary_processors(void);
 void cpu_kick(struct cpu_info *);
 void cpu_unidle(struct cpu_info *);
 
+#ifdef __aarch64__
+#define CPU_BUSY_CYCLE()	__asm volatile("yield": : : "memory")
+#else
 #define CPU_BUSY_CYCLE()	__asm volatile("pause": : : "memory")
+#endif
 
 #else /* !MULTIPROCESSOR */
 
@@ -356,11 +360,15 @@ void cpu_unidle(struct cpu_info *);
 static inline unsigned int
 cpu_rnd_messybits(void)
 {
+#ifdef __aarch64__
+	return (rdtsc());
+#else
 	unsigned int hi, lo;
 
 	__asm volatile("rdtsc" : "=d" (hi), "=a" (lo));
 
 	return (hi ^ lo);
+#endif
 }
 
 #endif /* _KERNEL */
