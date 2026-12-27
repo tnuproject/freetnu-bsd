@@ -110,7 +110,7 @@ bss(struct lxn *n, struct lx_bss *b)
 	struct ieee80211_node *ni = ic->ic_bss;
 	static const uint8_t ac[4] = { EDCA_AC_BE, EDCA_AC_BK, EDCA_AC_VI, EDCA_AC_VO };
 	struct ieee80211_channel *c = ni->ni_chan;
-	int i, ht, vht, he, sco, mid, before = ic->ic_state != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
+	int i, ht, vht, he, sco, mid, off, before = ic->ic_state != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
 
 	memset(b, 0, sizeof(*b));
 	IEEE80211_ADDR_COPY(b->bssid, ni->ni_bssid);
@@ -185,17 +185,17 @@ bss(struct lxn *n, struct lx_bss *b)
 		b->center = b->freq + (sco == IEEE80211_HTOP0_SCO_SCA ? 10 : -10);
 	}
 	if (b->width == 40 && vht && (c->ic_xflags & IEEE80211_CHANX_80MHZ) && ieee80211_node_supports_vht_chan80(ni)) {
-		int one = ni->ni_vht_chan_center_freq_idx0, two = ni->ni_vht_chan_center_freq_idx1;
-
-		mid = 5000 + 5 * one;
-		if (abs(mid - b->freq) == 10 || abs(mid - b->freq) == 30) {
-			b->width = 80;
-			b->center = mid;
-			mid = 5000 + 5 * two;
-			if (two != 0 && abs(two - one) == 8 && (c->ic_xflags & IEEE80211_CHANX_160MHZ) && abs(mid - b->freq) <= 70) {
+		/* (net80211 has worked out the middle of the whole channel) */
+		mid = 5000 + 5 * ni->ni_vht_chan_center_freq_idx0;
+		off = abs(mid - b->freq);
+		if ((c->ic_xflags & IEEE80211_CHANX_160MHZ) && ieee80211_node_supports_vht_chan160(ni)) {
+			if (off == 10 || off == 30 || off == 50 || off == 70) {
 				b->width = 160;
 				b->center = mid;
 			}
+		} else if (off == 10 || off == 30) {
+			b->width = 80;
+			b->center = mid;
 		}
 	}
 }
