@@ -268,7 +268,9 @@ irqreturn_t mt76x02_irq_handler(int irq, void *dev_instance)
 		return IRQ_NONE;
 
 	trace_dev_irq(&dev->mt76, intr, dev->mt76.mmio.irqmask);
+#ifdef __FreeTNU__
 	lx_irq_had(irq, intr & dev->mt76.mmio.irqmask);
+#endif
 
 	mask = intr & (MT_INT_RX_DONE_ALL | MT_INT_GPTIMER);
 	if (intr & (MT_INT_TX_DONE_ALL | MT_INT_TX_STAT))
