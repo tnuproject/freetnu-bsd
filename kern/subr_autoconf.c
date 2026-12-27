@@ -122,12 +122,21 @@ unsigned int autoconf_serial = 0;
  * Apply the matching function and choose the best.  This is used
  * a few times and we want to keep the code small.
  */
+#ifdef __FreeTNU__
+extern int freetnu_option_off(const char *);
+#endif
+
 void
 mapply(struct matchinfo *m, struct cfdata *cf)
 {
 	int pri;
 	void *match;
 
+#ifdef __FreeTNU__
+	/* NAME=off on the boot command line: another driver may have it */
+	if (freetnu_option_off(cf->cf_driver->cd_name))
+		return;
+#endif
 	if (m->indirect)
 		match = config_make_softc(m->parent, cf);
 	else

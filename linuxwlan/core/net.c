@@ -40,6 +40,8 @@
 #define SCAN_PAUSE	3		/* from one to the next that finds nothing */
 #define SILENCE_ASK	3		/* seconds without the access point: it is asked */
 #define SILENCE_GONE	8
+#define DEAF_ASK	5		/* seconds that data went out and nothing came, with a card that */
+#define DEAF_GONE	12		/* should tell by itself: its firmware may have stopped */
 #define BA_AGAIN	10		/* seconds after an agreement was refused */
 
 #define HAVE_PAIRWISE	1
@@ -86,6 +88,7 @@ struct lxn {
 	int			 events;
 	struct timeout		 watch;
 	time_t			 heard;
+	time_t			 unheard;	/* the first data that went out since */
 };
 #define N(ifp)	((struct lxn *)(ifp))		/* ic_if is the first of ic_ac, of ic, of this */
 
@@ -327,13 +330,13 @@ state_run(void *a)
 		n->have = 0;
 		n->rx_on = n->rx_off = n->rx_offl = n->tx_ask = n->tx_run = n->tx_off = n->tx_asked = 0;
 		memset(n->tx_not_before, 0, sizeof(n->tx_not_before));
-		n->heard = getuptime();
+		n->heard = getuptime(), n->unheard = 0;
 		e = lxm_join(n->m, &b);
 		break;
 	case IEEE80211_S_RUN:
 		bss(n, &b);
 		e = lxm_assoc(n->m, &b);
-		n->heard = getuptime();
+		n->heard = getuptime(), n->unheard = 0;
 		break;
 	default:
 		break;
@@ -755,6 +758,11 @@ watch(void *a)
 			lxn_event(n, LXN_GONE);
 		else if (!lxm_watches(n->m) && quiet >= SILENCE_ASK)
 			lxn_event(n, LXN_BEACONS);
+		quiet = n->unheard != 0 ? getuptime() - n->unheard : 0;
+		if (lxm_watches(n->m) && quiet >= DEAF_GONE)
+			lxn_event(n, LXN_GONE);
+		else if (lxm_watches(n->m) && quiet >= DEAF_ASK)
+			lxn_event(n, LXN_BEACONS);
 		/* an agreement that was not answered, or refused */
 		for (tid = 0; tid < 8; tid++)
 			if ((n->tx_asked & (1 << tid)) && !n->caps.own_ba && !(n->tx_run & (1 << tid)) &&
@@ -857,6 +865,8 @@ lxn_start(struct ifnet *ifp)
 				ifp->if_oerrors++;
 				continue;
 			}
+			if (n->unheard == 0)
+				n->unheard = getuptime();
 		}
 #if NBPFILTER > 0
 		if (ic->ic_rawbpf != NULL)
@@ -952,7 +962,7 @@ lxn_rx(struct lxn *n, void *b, const struct lx_rx *r)
 	rxi.rxi_chan = r->chan;
 	ni = ieee80211_find_rxnode(ic, wh);
 	if (ic->ic_state == IEEE80211_S_RUN && IEEE80211_ADDR_EQ(wh->i_addr2, ic->ic_bss->ni_bssid))
-		n->heard = getuptime();
+		n->heard = getuptime(), n->unheard = 0;
 	if (r->decrypted) {
 		rxi.rxi_flags |= IEEE80211_RXI_HWDEC;
 		if (r->same_pn)

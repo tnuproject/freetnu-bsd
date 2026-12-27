@@ -90,6 +90,7 @@ int	freetnu_intr_line(int bus, int dev, int func);
 /* firmware */
 int	freetnu_option(const char *);		/* on the boot command line? */
 int	freetnu_irq_asked(void);	/* an interrupt handler: is it called although no message came? */
+int	freetnu_option_off(const char *);	/* NAME=off? */
 uint64_t freetnu_option_num(const char *);	/* and its number (NAME=0x1e) */
 long	freetnu_option_or(const char *, long);	/* or this, without it */
 int	freetnu_firmware(const char *name, unsigned char **, size_t *);

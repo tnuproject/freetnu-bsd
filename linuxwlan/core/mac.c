@@ -53,6 +53,7 @@ struct lxm {
 	struct cfg80211_chan_def home;		/* where the access point is */
 	int			 on_channel;
 	int			 started, dead;
+	int			 restarting;	/* the firmware is new and does not know the access point yet: no data for it */
 	unsigned int		 filter;
 
 	struct ieee80211_scan_request *scan;	/* the one in progress */
@@ -683,7 +684,7 @@ linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
 	struct ieee80211_tx_info *info;
 	struct sk_buff *s;
 
-	if (q->held || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
+	if (q->held || m->restarting || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
 		return (NULL);
 	if ((s = __skb_dequeue(&q->q)) == NULL)
 		return (NULL);
@@ -909,7 +910,7 @@ lxm_tx(struct lxm *m, struct lx_out *o, int flags, int keyid)
 	int tid = 0, mgmt = ieee80211_is_mgmt(h->frame_control), data = ieee80211_is_data_present(h->frame_control);
 
 	o->skb = NULL;
-	if (!m->started || m->vif == NULL || m->dead) {
+	if (!m->started || m->vif == NULL || m->dead || m->restarting) {
 		kfree_skb(s);
 		return;
 	}
@@ -986,8 +987,19 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	struct lx_rx r;
 	uint8_t *data;
 	void *b;
-	int n = s->len, hl;
+	int n, hl;
 
+	/* What a driver puts before a frame for whoever listens to everything (mt76 for each one of Wi-Fi 6 and 7). */
+	hl = (st->flag & RX_FLAG_RADIOTAP_VHT ? sizeof(struct ieee80211_radiotap_vht) : 0) +
+	    (st->flag & RX_FLAG_RADIOTAP_HE ? sizeof(struct ieee80211_radiotap_he) : 0) +
+	    (st->flag & RX_FLAG_RADIOTAP_HE_MU ? sizeof(struct ieee80211_radiotap_he_mu) : 0) +
+	    (st->flag & RX_FLAG_RADIOTAP_LSIG ? sizeof(struct ieee80211_radiotap_lsig) : 0);
+	if (st->flag & RX_FLAG_RADIOTAP_TLV_AT_END)
+		hl = skb_mac_header(s) - s->data;
+	if (hl < 0 || hl > s->len || (hl != 0 && skb_pull(s, hl) == NULL))
+		goto done;
+	st->flag &= ~(RX_FLAG_RADIOTAP_VHT | RX_FLAG_RADIOTAP_HE | RX_FLAG_RADIOTAP_HE_MU | RX_FLAG_RADIOTAP_LSIG | RX_FLAG_RADIOTAP_TLV_AT_END);
+	n = s->len;
 	if (ieee80211_hw_check(hw, RX_INCLUDES_FCS))
 		n -= FCS_LEN;
 	if (m->net == NULL || !m->started || n < 16 || pskb_may_pull(s, 24) == 0 ||
@@ -2084,8 +2096,10 @@ again_run(struct work_struct *w)
 	enum ieee80211_sta_state was;
 	int i, e;
 
-	if (!m->started || m->dead)
+	if (!m->started || m->dead) {
+		m->restarting = 0;
 		return;
+	}
 	printf("%s: the card is started again\n", dev_name(m->dev));
 	flush_workqueue(m->wq);
 	LOCK(m);
@@ -2134,6 +2148,7 @@ again_run(struct work_struct *w)
 		scan_end(m);
 	}
 out:
+	m->restarting = 0;
 	UNLOCK(m);
 	if (m->net != NULL)
 		lxn_event(m->net, LXN_AGAIN);
@@ -2145,6 +2160,7 @@ linuxkpi_ieee80211_restart_hw(struct ieee80211_hw *hw)
 	struct lxm *m = hw_m(hw);
 
 	m->stopped = ~0UL;
+	m->restarting = 1;
 	schedule_work(&m->again);
 }
 

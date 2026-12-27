@@ -433,7 +433,11 @@ const struct mwx_rate {
 #define	DEVNAME(s)	((s)->sc_dev.dv_xname)
 #define	DEVDEBUG(x)	((x)->sc_ic.ic_if.if_flags & IFF_DEBUG)
 
-#ifdef MWX_DEBUG
+#ifdef __FreeTNU__	/* what it does, only when asked: `wlandebug` */
+#include <freetnu.h>
+static int mwx_debug;
+#define	DPRINTF(x...)		do { if (mwx_debug) printf(x); } while (0)
+#elif defined(MWX_DEBUG)
 #define	DPRINTF(x...)		printf(x)
 #else
 #define	DPRINTF(x...)
@@ -1713,6 +1717,15 @@ mwx_match(struct device *parent, void *match __unused, void *aux)
 {
 	struct pci_attach_args *pa = aux;
 
+#ifdef __FreeTNU__
+	/*
+	 * These cards are run by mt76, MediaTek's driver of Linux (linuxwlan):
+	 * it takes aggregates, saves power and starts a card again whose
+	 * firmware has failed. This one is for `mt76=off`.
+	 */
+	if (!freetnu_option_off("mt76"))
+		return 0;
+#endif
 	return pci_matchbyid(pa, mwx_devices, nitems(mwx_devices));
 }
 
@@ -1728,6 +1741,9 @@ mwx_attach(struct device *parent, struct device *self, void *aux)
 	uint32_t hwid, hwrev;
 	int error;
 
+#ifdef __FreeTNU__
+	mwx_debug = freetnu_option("wlandebug");
+#endif
 	sc->sc_pc = pa->pa_pc;
 	sc->sc_tag = pa->pa_tag;
 	sc->sc_dmat = pa->pa_dmat;
@@ -3008,7 +3024,7 @@ mwx_mcu_send_mbuf(struct mwx_softc *sc, uint32_t cmd, struct mbuf *m, int *seqp)
 enqueue:
 
 if (cmd != MCU_CMD_FW_SCATTER) {
-printf("%s: %s: cmd %08x\n", DEVNAME(sc), __func__, cmd);
+DPRINTF("%s: %s: cmd %08x\n", DEVNAME(sc), __func__, cmd);
 //if (cmd == MCU_UNI_CMD_BSS_INFO_UPDATE || cmd == MCU_UNI_CMD_EDCA_UPDATE)
 //	pkt_hex_dump(m);
 }
@@ -3182,7 +3198,7 @@ mwx_mcu_rx_event(struct mwx_softc *sc, struct mbuf *m)
 			mcu_int = le32toh(event->val);
 		}
 
-		printf("%s: mcu rx event, seq %x eid %x "
+		DPRINTF("%s: mcu rx event, seq %x eid %x "
 		    "ext_eid %x, opt %x len %u, cmd %x, mcu_int %d\n",
 		    DEVNAME(sc), rxd->seq, rxd->eid, rxd->ext_eid,
 		    rxd->option, le16toh(rxd->len), cmd, mcu_int);
