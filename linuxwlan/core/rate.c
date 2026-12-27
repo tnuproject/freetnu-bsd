@@ -99,10 +99,18 @@ lx_rate_new(struct ieee80211_hw *hw, struct ieee80211_sta *sta, int band)
 
 	if (t == NULL)
 		return (NULL);
+	/*
+	 * An aggregate has one of the rates of 802.11n or later, and drivers do
+	 * not look whether it has: as on Linux an access point that knows them
+	 * gets no others, but for those of 802.11b where the driver says that
+	 * it can.
+	 */
 	for (i = 0; i < b->n_bitrates; i++)
-		if (sta->deflink.supp_rates[band] & BIT(i))
+		if ((sta->deflink.supp_rates[band] & BIT(i)) && (!ht->ht_supported ||
+		    (band == NL80211_BAND_2GHZ && b->bitrates[i].bitrate <= 110 && b->bitrates[i].bitrate != 60 && b->bitrates[i].bitrate != 90 &&
+		    ieee80211_hw_check(hw, SUPPORTS_HT_CCK_RATES))))
 			add(t, i, 0, b->bitrates[i].bitrate);
-	if (t->n == 0)
+	if (t->n == 0 && !ht->ht_supported)
 		add(t, 0, 0, b->bitrates[0].bitrate);
 	t->has_table = ieee80211_hw_check(hw, SUPPORTS_RC_TABLE) && hw_ops(hw)->sta_rate_tbl_update != NULL;
 	sta->rates = NULL;
@@ -151,6 +159,8 @@ lx_rate_new(struct ieee80211_hw *hw, struct ieee80211_sta *sta, int band)
 					add(t, i * 8 + k, IEEE80211_TX_RC_MCS | (wide ? IEEE80211_TX_RC_40_MHZ_WIDTH : 0), v);
 			}
 	}
+	if (t->n == 0)
+		add(t, 0, IEEE80211_TX_RC_MCS, mcs[0]);
 	for (i = 1; i < t->n; i++)
 		if (t->r[i].speed < t->r[t->lowest].speed)
 			t->lowest = i;

@@ -698,7 +698,9 @@ linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
 		return (NULL);
 	m->waiting--;
 	info = IEEE80211_SKB_CB(s);
-	if (q->ampdu && !(info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO))
+	/* (net80211 numbers what it made before the agreement on its own, and not as QoS data: such a frame goes alone) */
+	if (q->ampdu && ieee80211_is_data_qos(((struct ieee80211_hdr *)s->data)->frame_control) &&
+	    !(info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO))
 		info->flags |= IEEE80211_TX_CTL_AMPDU;
 	room_again(m);
 	return (s);
@@ -1648,6 +1650,8 @@ int
 lxm_ba_tx(struct lxm *m, int tid, int step, uint16_t *ssn, int window)
 {
 	struct ieee80211_ampdu_params a;
+	struct ieee80211_hdr *h;
+	struct sk_buff *s;
 	struct mtxq *q;
 	int e;
 
@@ -1661,15 +1665,20 @@ lxm_ba_tx(struct lxm *m, int tid, int step, uint16_t *ssn, int window)
 	switch (step) {
 	case LXM_BA_START:
 		/*
-		 * The first number is that of the first frame that waits.
+		 * The first number is that of the first QoS frame that waits.
 		 * They wait until there is an answer, or the access point
 		 * would look for those that it has got already.
 		 */
 		q->held = 1;
 		a.action = IEEE80211_AMPDU_TX_START;
 		a.ssn = *ssn;
-		if (!skb_queue_empty(&q->q))
-			a.ssn = le16_to_cpu(((struct ieee80211_hdr *)skb_peek(&q->q)->data)->seq_ctrl) >> 4;
+		skb_queue_walk(&q->q, s) {
+			h = (struct ieee80211_hdr *)s->data;
+			if (!ieee80211_is_data_qos(h->frame_control))
+				continue;	/* (its number is of another row) */
+			a.ssn = le16_to_cpu(h->seq_ctrl) >> 4;
+			break;
+		}
 		break;
 	case LXM_BA_RUN:
 		a.action = IEEE80211_AMPDU_TX_OPERATIONAL;
