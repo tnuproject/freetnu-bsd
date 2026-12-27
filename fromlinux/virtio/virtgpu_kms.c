@@ -32,6 +32,24 @@
 
 #include "virtgpu_drv.h"
 
+#ifdef __FreeTNU__
+/* (the modes in /sys are those of the last look at the screens) */
+static void virtio_gpu_look(struct drm_device *dev)
+{
+	struct drm_connector_list_iter iter;
+	struct drm_connector *connector;
+
+	mutex_lock(&dev->mode_config.mutex);
+	drm_connector_list_iter_begin(dev, &iter);
+	drm_for_each_connector_iter(connector, &iter)
+		connector->funcs->fill_modes(connector,
+					     dev->mode_config.max_width,
+					     dev->mode_config.max_height);
+	drm_connector_list_iter_end(&iter);
+	mutex_unlock(&dev->mode_config.mutex);
+}
+
+#endif
 static void virtio_gpu_config_changed_work_func(struct work_struct *work)
 {
 	struct virtio_gpu_device *vgdev =
@@ -51,6 +69,9 @@ static void virtio_gpu_config_changed_work_func(struct work_struct *work)
 			wait_event_timeout(vgdev->resp_wq,
 					   !vgdev->display_info_pending,
 					   5 * HZ);
+#ifdef __FreeTNU__
+			virtio_gpu_look(vgdev->ddev);
+#endif
 			drm_kms_helper_hotplug_event(vgdev->ddev);
 		}
 		events_clear |= VIRTIO_GPU_EVENT_DISPLAY;

@@ -165,6 +165,23 @@ static int virtio_gpu_conn_get_modes(struct drm_connector *connector)
 		drm_connector_to_virtio_gpu_output(connector);
 	struct drm_display_mode *mode = NULL;
 	int count, width, height;
+#ifdef __FreeTNU__
+	struct virtio_gpu_device *vgdev = connector->dev->dev_private;
+
+	/*
+	 * The text console's picture keeps its size when the window of the
+	 * machine changes: with the next smaller mode of the list its last
+	 * lines would not be seen.
+	 */
+	if (output->index == 0 && vgdev->console) {
+		mode = drm_cvt_mode(connector->dev,
+				    vgdev->console->params.width,
+				    vgdev->console->params.height, 60,
+				    false, false, false);
+		if (mode)
+			drm_mode_probed_add(connector, mode);
+	}
+#endif
 
 	count = drm_edid_connector_add_modes(connector);
 	if (count)
