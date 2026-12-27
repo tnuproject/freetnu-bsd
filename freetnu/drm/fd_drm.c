@@ -489,7 +489,8 @@ dmabuf_ioctl_linux(struct gfile *g, u_long cmd, caddr_t data)
 		 * The caches are coherent. What is left of the contract is
 		 * to wait for the GPU before the processor looks.
 		 */
-		if (SIZE(cmd) != 8)
+		if (SIZE(cmd) != 8 || (*(uint64_t *)data & ~7ULL) != 0 ||
+		    (*(uint64_t *)data & 3) == 0)
 			return (EINVAL);
 		if ((*(uint64_t *)data & 4) != 0 || buf->resv == NULL)
 			return (0);	/* DMA_BUF_SYNC_END */
