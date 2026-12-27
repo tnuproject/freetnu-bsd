@@ -152,12 +152,15 @@ console_flush(int y0, int y1)
 	h = bo->params.height;
 	if (y0 < 0 || y0 >= y1 || y1 > h)
 		return (0);
-	objs = virtio_gpu_array_alloc(1);
-	if (objs == NULL)
-		return (EAGAIN);
-	virtio_gpu_array_add_obj(objs, &bo->base.base);
-	virtio_gpu_cmd_transfer_to_host_2d(vgdev, (uint64_t)y0 * w * 4,
-	    w, y1 - y0, 0, y0, objs, NULL);
+	/* (what the host has mapped it need not fetch) */
+	if (!bo->guest_blob) {
+		objs = virtio_gpu_array_alloc(1);
+		if (objs == NULL)
+			return (EAGAIN);
+		virtio_gpu_array_add_obj(objs, &bo->base.base);
+		virtio_gpu_cmd_transfer_to_host_2d(vgdev,
+		    (uint64_t)y0 * w * 4, w, y1 - y0, 0, y0, objs, NULL);
+	}
 	virtio_gpu_cmd_resource_flush(vgdev, bo->hw_res_handle, 0, y0, w,
 	    y1 - y0, NULL, NULL);
 	virtio_gpu_notify(vgdev);
@@ -476,6 +479,13 @@ virtio_gpu_attach(struct device *parent, struct device *self, void *aux)
 	if (error == 0) {
 		vgdev = dev->dev_private;
 		/* (it was asked for its screens and given five seconds) */
+		/* (programs ask for the capabilities before anything else) */
+		if (vgdev->has_virgl_3d && vgdev->num_capsets == 0) {
+			printf("%s: the host does not say what its 3D can "
+			    "do: it is not used\n", self->dv_xname);
+			vgdev->has_virgl_3d = false;
+			dev->driver_features &= ~DRIVER_RENDER;
+		}
 		error = vgdev->display_info_pending ? -ETIMEDOUT :
 		    drm_dev_register(dev, 0);
 		if (error != 0)

@@ -96,7 +96,7 @@ static void virtio_gpu_get_capsets(struct virtio_gpu_device *vgdev,
 	struct drm_device *drm = vgdev->ddev;
 #ifdef __FreeTNU__
 	/* the host says how many, and how long they are */
-	num_capsets = min(num_capsets, VIRTGPU_MAX_CAPSETS);
+	num_capsets = min_t(u32, num_capsets, VIRTGPU_MAX_CAPSETS);
 #endif
 
 	vgdev->capsets = drmm_kcalloc(drm, num_capsets,
@@ -131,7 +131,7 @@ static void virtio_gpu_get_capsets(struct virtio_gpu_device *vgdev,
 			DRM_ERROR("timed out waiting for cap set %d\n", i);
 		else if (invalid_capset_id)
 #ifdef __FreeTNU__
-			DRM_ERROR("the host's capset %d is not usable: id %u, %u bytes",
+			DRM_ERROR("the host's capset %d is not usable: id %u, %u bytes\n",
 				  i, vgdev->capsets[i].id, vgdev->capsets[i].max_size);
 #else
 			DRM_ERROR("invalid capset id %u", vgdev->capsets[i].id);
