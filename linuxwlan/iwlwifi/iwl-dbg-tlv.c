@@ -505,6 +505,11 @@ void iwl_dbg_tlv_load_bin(struct device *dev, struct iwl_trans *trans)
 	if (!iwlwifi_mod_params.enable_ini ||
 	    trans->mac_cfg->device_family <= IWL_DEVICE_FAMILY_8000)
 		return;
+#ifdef __FreeTNU__
+	/* (recordings are off: no need to look for the file) */
+	if (iwlwifi_mod_params.enable_ini == IWL_FW_INI_PRESET_DISABLE)
+		return;
+#endif
 
 	res = firmware_request_nowarn(&fw, yoyo_bin, dev);
 	IWL_DEBUG_FW(trans, "%s %s\n", res ? "didn't load" : "loaded", yoyo_bin);

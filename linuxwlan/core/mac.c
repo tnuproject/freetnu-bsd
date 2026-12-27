@@ -53,6 +53,7 @@ struct lxm {
 	struct cfg80211_chan_def home;		/* where the access point is */
 	int			 on_channel;
 	int			 started, dead;
+	uint16_t		 rx_blocks;	/* by tid: agreements in which frames come */
 	int			 prepared;	/* the driver stays on the channel for this kind of frame */
 	unsigned int		 filter;
 
@@ -1520,6 +1521,25 @@ key_off(struct lxm *m, int i, int tell)
 }
 
 /* `tell' 0: the driver has forgotten everything already. */
+/* The driver and the card hold something for each agreement: it ends before the station goes. */
+static void
+rx_blocks_off(struct lxm *m)
+{
+	struct ieee80211_ampdu_params a;
+	int i;
+
+	for (i = 0; i < IEEE80211_NUM_TIDS; i++) {
+		if (!(m->rx_blocks & (1 << i)) || m->sta == NULL)
+			continue;
+		memset(&a, 0, sizeof(a));
+		a.sta = m->sta;
+		a.tid = i;
+		a.action = IEEE80211_AMPDU_RX_STOP;
+		m->ops->ampdu_action(&m->hw, m->vif, &a);
+	}
+	m->rx_blocks = 0;
+}
+
 static void
 leave(struct lxm *m, int tell)
 {
@@ -1535,6 +1555,9 @@ leave(struct lxm *m, int tell)
 		answered(m, 0);
 	m->prepared = -1;
 	c = &v->bss_conf;
+	if (tell)
+		rx_blocks_off(m);
+	m->rx_blocks = 0;
 	if (sta != NULL) {
 		for (i = 0; i < TXQS; i++) {
 			struct mtxq *q = sta->txq[i] != NULL ? MTXQ(sta->txq[i]) : NULL;
@@ -1745,7 +1768,14 @@ lxm_ba_rx(struct lxm *m, int tid, int on, uint16_t ssn, int *window)
 		a.buf_size = *window;
 	}
 	LOCK(m);
-	e = m->ops->ampdu_action(&m->hw, m->vif, &a);
+	if (on || (m->rx_blocks & (1 << tid)))
+		e = m->ops->ampdu_action(&m->hw, m->vif, &a);
+	else
+		e = 0;
+	if (e == 0 && on)
+		m->rx_blocks |= 1 << tid;
+	else
+		m->rx_blocks &= ~(1 << tid);
 	UNLOCK(m);
 	return (e < 0 ? -e : e);
 }
@@ -2086,6 +2116,8 @@ card_on(struct lxm *m)
 		return (e);
 	}
 	m->started = 1;
+	/* (after a failure start() still finds them, to forget their numbers) */
+	m->sta_known = m->vif_known = 0;
 	e = m->ops->add_interface(&m->hw, m->vif);
 	if (e != 0) {
 		printf("%s: no interface: error %d\n", dev_name(m->dev), e);
@@ -2168,7 +2200,6 @@ again_run(struct work_struct *w)
 		key_off(m, i, 0);
 	was = m->sta_state;
 	m->sta_state = IEEE80211_STA_NOTEXIST;
-	m->sta_known = m->vif_known = 0;
 	if (m->sta != NULL)
 		for (i = 0; i < TXQS; i++)
 			if (m->sta->txq[i] != NULL) {
@@ -2199,6 +2230,7 @@ again_run(struct work_struct *w)
 		if (m->vif->cfg.assoc)
 			changed(m, BSS_CHANGED_ASSOC | BSS_CHANGED_QOS);
 	}
+	rx_blocks_off(m);
 	if (m->ops->reconfig_complete != NULL)
 		m->ops->reconfig_complete(&m->hw, IEEE80211_RECONFIG_TYPE_RESTART);
 	/* what was being looked for has been lost */

@@ -45,6 +45,7 @@ struct lx_device {
 void	*lx_devm_alloc(struct device *, size_t);
 int	 lx_devm_add(struct device *, void *, void (*)(void *));
 void	 lx_devm_free(struct device *, void *);
+void	 lx_devm_forget(struct device *, void *);
 void	 lx_devm_release(struct device *);
 
 #define devm_kzalloc(d, n, g)		lx_devm_alloc(d, n)

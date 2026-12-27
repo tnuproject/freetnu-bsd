@@ -67,6 +67,16 @@ describe(struct pci_dev *p, pcitag_t tag)
 	p->class = class >> 8;
 }
 
+/* (what pcim_iomap() has mapped goes with the driver) */
+static void
+bars_off(struct pci_dev *p)
+{
+	int b;
+
+	for (b = 0; b < 6; b++)
+		pci_iounmap(p, p->bar[b].va);
+}
+
 static void
 lxp_attach(struct device *parent, struct device *self, void *aux)
 {
@@ -106,6 +116,7 @@ lxp_attach(struct device *parent, struct device *self, void *aux)
 	if (error != 0) {
 		printf("%s: the driver could not start it (error %d)\n", self->dv_xname, error);
 		lx_devm_release(self);
+		bars_off(p);
 		pci_disable_msix(p);
 		lx_irq_done(p->irq);
 		cards[i] = NULL;
@@ -123,6 +134,7 @@ lxp_detach(struct device *self, int flags)
 		return (0);
 	p->driver->remove(p);
 	lx_devm_release(self);
+	bars_off(p);
 	pci_disable_msix(p);
 	lx_irq_done(p->irq);
 	for (i = 0; i < LX_CARDS; i++)
@@ -476,6 +488,59 @@ lx_pci_irq_off(void *c)
 
 	pci_intr_disestablish(PC(o->p), o->ih);
 	kfree(o);
+}
+
+/*
+ * A reset of this function of the card and of no other. What the bus and we
+ * have written into its configuration is put back afterwards.
+ */
+int
+pci_reset_function(struct pci_dev *p)
+{
+	static const int regs[] = { 0x3c, 0x30, 0x24, 0x20, 0x1c, 0x18, 0x14, 0x10, 0x0c };
+	int pcie = pci_find_capability(p, PCI_CAP_PCIEXPRESS), msi = pci_find_capability(p, PCI_CAP_MSI), msix = pci_find_capability(p, PCI_CAP_MSIX), i;
+	u32 was[nitems(regs)], cmd, dev, link, dev2, m[4], x, v;
+
+	if (pcie == 0 || pcie_capability_read_dword(p, PCI_EXP_DEVCAP, &v) != 0 || !(v & PCI_EXP_DEVCAP_FLR))
+		return (-ENOTTY);
+	pci_read_config_dword(p, PCI_COMMAND_STATUS_REG, &cmd);
+	pci_write_config_dword(p, PCI_COMMAND_STATUS_REG, (cmd & 0xffff & ~(PCI_COMMAND_MASTER_ENABLE | PCI_COMMAND_MEM_ENABLE)) | PCI_COMMAND_INTERRUPT_DISABLE);
+	for (i = 0; i < nitems(regs); i++)
+		pci_read_config_dword(p, regs[i], &was[i]);
+	pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL, &dev);
+	pci_read_config_dword(p, pcie + PCI_EXP_LNKCTL, &link);
+	pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL2, &dev2);
+	for (i = 0; msi != 0 && i < 4; i++)
+		pci_read_config_dword(p, msi + i * 4, &m[i]);
+	if (msix != 0)
+		pci_read_config_dword(p, msix, &x);
+	/* what it has asked of the memory comes first */
+	for (i = 0, v = dev; i < 100 && (v & PCI_EXP_DEVSTA_TRPND << 16); i++) {
+		lx_usleep(1000);
+		pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL, &v);
+	}
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL, (dev & 0xffff) | PCI_EXP_DEVCTL_BCR_FLR);
+	for (i = 0; i < 20; i++) {
+		lx_usleep(100000);
+		pci_read_config_dword(p, PCI_ID_REG, &v);
+		if (v != 0xffffffff && (v & 0xffff) != 0x0001)
+			break;
+	}
+	if (i == 20) {
+		printf("%s: it does not come back from a reset\n", pci_name(p));
+		return (-ENODEV);
+	}
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL, dev & 0xffff);
+	pci_write_config_dword(p, pcie + PCI_EXP_LNKCTL, link & 0xffff);
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL2, dev2 & 0xffff);
+	for (i = 0; i < nitems(regs); i++)
+		pci_write_config_dword(p, regs[i], was[i]);
+	for (i = 3; msi != 0 && i >= 0; i--)
+		pci_write_config_dword(p, msi + i * 4, m[i]);
+	if (msix != 0)
+		pci_write_config_dword(p, msix, x);
+	pci_write_config_dword(p, PCI_COMMAND_STATUS_REG, cmd & 0xffff);
+	return (0);
 }
 
 void

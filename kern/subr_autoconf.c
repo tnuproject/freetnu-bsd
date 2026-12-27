@@ -602,6 +602,9 @@ config_detach(struct device *dev, int flags)
 	const struct cfattach *ca;
 	struct cfdriver *cd;
 	int rv = 0, i;
+#ifdef __FreeTNU__
+	struct freetnu_cfimage *im;
+#endif
 #ifdef DIAGNOSTIC
 	struct device *d;
 #endif
@@ -694,6 +697,13 @@ config_detach(struct device *dev, int flags)
 				cf->cf_unit--;
 		}
 	}
+#ifdef __FreeTNU__
+	freetnu_pci_gone(dev);
+	for (im = freetnu_cfimages; im != NULL; im = im->next)
+		if (im->cf.cf_driver == cd && im->cf.cf_fstate == FSTATE_STAR &&
+		    im->cf.cf_unit == dev->dv_unit + 1)
+			im->cf.cf_unit--;
+#endif
 
 	/*
 	 * Unlink from device list.

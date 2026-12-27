@@ -351,19 +351,26 @@ lx_devm_alloc(struct device *d, size_t n)
 	return (p != NULL && lx_devm_add(d, p, mem_undo) == 0 ? p : NULL);
 }
 
+/* It has been given back by hand. */
 void
-lx_devm_free(struct device *d, void *p)
+lx_devm_forget(struct device *d, void *p)
 {
 	struct lx_res **q, *r;
 
-	if (p == NULL)
-		return;
 	for (q = &lx_device(d)->res; (r = *q) != NULL; q = &r->next)
 		if (r->p == p) {
 			*q = r->next;
 			free(r, M_DEVBUF, sizeof(*r));
 			break;
 		}
+}
+
+void
+lx_devm_free(struct device *d, void *p)
+{
+	if (p == NULL)
+		return;
+	lx_devm_forget(d, p);
 	kfree(p);
 }
 
@@ -499,13 +506,6 @@ lx_request_firmware(const struct firmware **fwp, const char *name, struct device
 	if (f == NULL)
 		return (-ENOMEM);
 	error = freetnu_firmware(name, &f->mem, &f->len);
-	/* (Intel's: the collection of files has them in a directory of their own now) */
-	if (error != 0 && strncmp(name, "iwlwifi-", 8) == 0) {
-		char at[96];
-
-		snprintf(at, sizeof(at), "intel/iwlwifi/%s", name);
-		error = freetnu_firmware(at, &f->mem, &f->len);
-	}
 	if (error != 0) {
 		if (warn)
 			printf("%s: the firmware file %s is not there (error %d)\n",

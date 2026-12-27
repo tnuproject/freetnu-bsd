@@ -487,6 +487,7 @@ napi_complete_done(struct napi_struct *n, int done)
 #define LX_IRQS	24	/* (four cards with some vectors each) */
 static struct lx_irq {
 	void		*cookie;	/* of the bus */
+	struct device	*dev;		/* it goes with this one */
 	irq_handler_t	 handler, thread;
 	void		*arg;
 	struct task	 task;
@@ -573,6 +574,9 @@ lx_irq_done(int i)
 		irqs[i].used = 0;
 }
 
+static void irq_undo(void *p) { lx_free_irq((unsigned long)p, NULL); }
+
+/* With a device: the interrupt goes with it (devm_). */
 int
 lx_request_irq(struct device *dev, unsigned int i, irq_handler_t h, irq_handler_t t, unsigned long flags, void *arg)
 {
@@ -590,6 +594,12 @@ lx_request_irq(struct device *dev, unsigned int i, irq_handler_t h, irq_handler_
 	if (q->cookie == NULL) {
 		q->handler = q->thread = NULL;
 		return (-EINVAL);
+	}
+	q->dev = NULL;
+	if (dev != NULL) {
+		if (lx_devm_add(dev, (void *)(unsigned long)i, irq_undo) != 0)
+			return (-ENOMEM);
+		q->dev = dev;
 	}
 	return (0);
 }
@@ -614,6 +624,9 @@ lx_free_irq(unsigned int i, void *arg)
 		return;
 	lx_pci_irq_off(q->cookie);
 	q->cookie = NULL;
+	if (q->dev != NULL)
+		lx_devm_forget(q->dev, (void *)(unsigned long)i);
+	q->dev = NULL;
 	synchronize_irq(i);
 	q->handler = q->thread = NULL;
 }

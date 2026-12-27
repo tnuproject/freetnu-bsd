@@ -148,6 +148,7 @@ struct freetnu_cfimage {
 void	freetnu_config_image(struct freetnu_cfimage *);
 void	freetnu_config_forget(u_long, u_long);
 int	freetnu_pci_probe_class(int class);
+void	freetnu_pci_gone(struct device *);
 #endif
 
 #endif /* _FREETNU_H_ */

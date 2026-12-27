@@ -125,10 +125,13 @@ int	lx_pci_register(struct pci_driver *);
 #define PCI_CAP_ID_PM		PCI_CAP_PWRMGMT
 #define PCI_CAP_ID_MSI		PCI_CAP_MSI
 #define PCI_EXP_DEVCAP		0x04
+#define  PCI_EXP_DEVCAP_FLR	0x10000000
 #define PCI_EXP_DEVCTL		0x08
+#define  PCI_EXP_DEVCTL_BCR_FLR	0x8000
 #define PCI_EXP_DEVCTL_READRQ	0x7000
 #define PCI_EXP_DEVCTL_RELAX_EN	0x0010
 #define PCI_EXP_LNKCAP		0x0c
+#define  PCI_EXP_DEVSTA_TRPND	0x0020
 #define PCI_EXP_LNKCTL		0x10
 #define PCI_EXP_LNKCTL_ASPMC	0x0003
 #define PCI_EXP_LNKCTL_ASPM_L0S	0x0001
@@ -237,7 +240,7 @@ void	pci_disable_msix(struct pci_dev *);
 #define pci_device_is_present(p)	({ u16 v_; pci_read_config_word(p, 0, &v_); v_ != 0xffff; })
 #define pci_dev_put(p)			do { } while (0)
 #define pci_channel_offline(p)		0
-#define pci_reset_function(p)		(-ENOTTY)
+int	pci_reset_function(struct pci_dev *);
 #define pci_stop_and_remove_bus_device_locked(p) do { } while (0)
 #define pci_lock_rescan_remove()	do { } while (0)
 #define pci_unlock_rescan_remove()	do { } while (0)
