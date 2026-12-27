@@ -491,6 +491,7 @@ static struct lx_irq {
 	void		*arg;
 	struct task	 task;
 	int		 used, off, missed;
+	int		 tells, had;	/* lx_irq_had() */
 	struct proc	*runs;
 } irqs[LX_IRQS + 1];
 
@@ -507,12 +508,29 @@ irq_thread(void *a)
 	wakeup(q);
 }
 
+/*
+ * The handlers of Linux's drivers say of every call that there was work: they
+ * only put it off. The kernel, however, also calls them when no message has
+ * come for a while, to find cards whose messages get lost (drivers/irq.rs),
+ * and would ask every quiet card a thousand times a second. So these drivers
+ * say here what was in the registers.
+ */
+void
+lx_irq_had(unsigned int i, u32 what)
+{
+	if (i == 0 || i > LX_IRQS)
+		return;
+	irqs[i].tells = 1;
+	if (what != 0)
+		irqs[i].had = 1;
+}
+
 /* The interrupt of the bus (core/pci.c). */
 int
 lx_irq_came(void *a)
 {
 	struct lx_irq *q = a;
-	int r;
+	int r, had = q->had;
 
 	if (q->handler == NULL && q->thread == NULL)
 		return (0);
@@ -523,6 +541,13 @@ lx_irq_came(void *a)
 	r = q->handler != NULL ? q->handler((int)(q - irqs), q->arg) : IRQ_WAKE_THREAD;
 	if (r == IRQ_WAKE_THREAD && q->thread != NULL)
 		task_add(soft_wq->tq, &q->task);
+	/* (what was put off tells it when it has run: the answer is for the time before) */
+	if (freetnu_irq_asked() && q->tells) {
+		had |= q->had;
+		q->had = 0;
+		return (had);
+	}
+	q->had = 0;
 	return (r != IRQ_NONE);
 }
 

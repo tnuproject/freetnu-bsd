@@ -64,7 +64,7 @@ struct lx_bss {
 	uint8_t		has_vht, has_he;
 	uint32_t	vht;
 	uint16_t	vht_rx, vht_tx;
-	uint8_t		he_mac[6], he_phy[11], he_oper[3];
+	uint8_t		he_mac[6], he_phy[11], he_oper[4];
 	uint16_t	he_rx80, he_tx80, he_rx160, he_tx160;
 	struct lx_ac	ac[4];			/* best effort, background, video, voice */
 };

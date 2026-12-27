@@ -22,6 +22,13 @@ typedef uint16_t __sum16;
 #define spin_unlock_bh(l)	mtx_leave(l)
 #include <linux/mutex.h>
 #include <linux/delay.h>
+#include <linux/jiffies.h>
+
+/* Linux rounds up: with 100 ticks a second a wait of 5 ms would be none (what is for graphics stays as it is). */
+#undef msecs_to_jiffies
+#undef usecs_to_jiffies
+#define msecs_to_jiffies(x)	((unsigned long)(((uint64_t)(x) * hz + 999) / 1000))
+#define usecs_to_jiffies(x)	((unsigned long)(((uint64_t)(x) * hz + 999999) / 1000000))
 #include <linux/iopoll.h>
 #include <linux/slab.h>
 #include <linux/leds.h>

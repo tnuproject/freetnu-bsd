@@ -3123,6 +3123,7 @@ static irqreturn_t ath10k_pci_interrupt_handler(int irq, void *arg)
 
 	ath10k_pci_disable_and_clear_intx_irq(ar);
 	ath10k_pci_irq_msi_fw_mask(ar);
+	lx_irq_had(irq, 0);
 	napi_schedule(&ar->napi);
 
 	return IRQ_HANDLED;
@@ -3133,6 +3134,7 @@ static int ath10k_pci_napi_poll(struct napi_struct *ctx, int budget)
 	struct ath10k *ar = container_of(ctx, struct ath10k, napi);
 	int done = 0;
 
+	lx_irq_had(ath10k_pci_priv(ar)->pdev->irq, ath10k_ce_interrupt_summary(ar));
 	if (ath10k_pci_has_fw_crashed(ar)) {
 		ath10k_pci_fw_crashed_clear(ar);
 		ath10k_pci_fw_crashed_dump(ar);

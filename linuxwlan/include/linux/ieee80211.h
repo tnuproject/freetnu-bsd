@@ -256,11 +256,11 @@ enum ieee80211_min_mpdu_start_spacing {
 #define	IEEE80211_BAR_CTRL_TID_INFO_MASK	0xf000
 #define	IEEE80211_BAR_CTRL_TID_INFO_SHIFT	12
 
-#define	IEEE80211_PPE_THRES_INFO_PPET_SIZE		1 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_NSS_MASK			2 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_POS	3 /* TODO FIXME ax? */
-#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_MASK	8 /* TODO FIXME ax? */
-#define	IEEE80211_HE_PPE_THRES_INFO_HEADER_SIZE		16	/* TODO FIXME ax? */
+#define	IEEE80211_PPE_THRES_INFO_PPET_SIZE		3
+#define	IEEE80211_PPE_THRES_NSS_MASK			0x07
+#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_POS	3
+#define	IEEE80211_PPE_THRES_RU_INDEX_BITMASK_MASK	0x78
+#define	IEEE80211_HE_PPE_THRES_INFO_HEADER_SIZE		7
 
 /* 802.11-2012, Table 8-130-HT Operation element fields and subfields, HT Protection */
 #define	IEEE80211_HT_OP_MODE_PROTECTION			IEEE80211_HTINFO_OPMODE		/* Mask. */
@@ -957,17 +957,15 @@ ieee80211_hdrlen(__le16 fc)
 		if ((fc & htole16(IEEE80211_FC0_SUBTYPE_QOS_DATA |
 		    IEEE80211_FC0_TYPE_MASK)) ==
 		    htole16(IEEE80211_FC0_SUBTYPE_QOS_DATA |
-		    IEEE80211_FC0_TYPE_DATA))
+		    IEEE80211_FC0_TYPE_DATA)) {
 			size += sizeof(uint16_t);
+			if (fc & htole16(IEEE80211_FC1_ORDER << 8))
+				size += 4;	/* HT Control */
+		}
 	}
 
-	if (ieee80211_is_mgmt(fc)) {
-#ifdef __notyet__
-		printf("XXX-BZ %s: TODO? fc %#04x size %u\n",
-		    __func__, fc, size);
-#endif
-		;
-	}
+	if (ieee80211_is_mgmt(fc) && (fc & htole16(IEEE80211_FC1_ORDER << 8)))
+		size += 4;
 
 	return (size);
 }

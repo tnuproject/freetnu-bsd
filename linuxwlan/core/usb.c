@@ -556,5 +556,7 @@ usb_maxpacket(struct usb_device *d, unsigned int pipe)
 {
 	struct usbd_pipe *p = d->pipe[EP_INDEX((usb_pipein(pipe) ? 0x80 : 0) | usb_pipeendpoint(pipe))];
 
+	if (usb_pipeendpoint(pipe) == 0)	/* (that one has no pipe here) */
+		return (UGETW(d->udev->def_ep_desc.wMaxPacketSize));
 	return (p == NULL ? 0 : UGETW(p->endpoint->edesc->wMaxPacketSize) & 0x7ff);
 }

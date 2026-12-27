@@ -746,6 +746,9 @@ watch(void *a)
 		n->scan_since = 0;
 		add(n, &n->again_task);
 	}
+	ic->ic_mbps = ic->ic_state == IEEE80211_S_RUN ? lxm_rate(n->m) : 0;
+	if (ic->ic_mbps > 0)
+		ifp->if_baudrate = IF_Mbps(ic->ic_mbps);
 	if (ic->ic_state == IEEE80211_S_RUN) {
 		quiet = getuptime() - n->heard;
 		if (!lxm_watches(n->m) && quiet >= SILENCE_GONE)

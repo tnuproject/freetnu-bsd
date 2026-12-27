@@ -78,6 +78,7 @@ static irqreturn_t mt7615_irq_handler(int irq, void *dev_instance)
 	if (!test_bit(MT76_STATE_INITIALIZED, &dev->mphy.state))
 		return IRQ_NONE;
 
+	lx_irq_had(irq, 0);
 	tasklet_schedule(&dev->mt76.irq_tasklet);
 
 	return IRQ_HANDLED;
@@ -94,6 +95,7 @@ static void mt7615_irq_tasklet(struct tasklet_struct *t)
 	intr = mt76_rr(dev, MT_INT_SOURCE_CSR);
 	intr &= dev->mt76.mmio.irqmask;
 	mt76_wr(dev, MT_INT_SOURCE_CSR, intr);
+	lx_irq_had(to_pci_dev(dev->mt76.dev)->irq, intr);
 
 	trace_dev_irq(&dev->mt76, intr, dev->mt76.mmio.irqmask);
 

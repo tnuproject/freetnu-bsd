@@ -1154,6 +1154,7 @@ static irqreturn_t rtw_pci_interrupt_handler(int irq, void *dev)
 	 * a new HISR flag is set.
 	 */
 	rtw_pci_disable_interrupt(rtwdev, rtwpci);
+	lx_irq_had(irq, 0);
 
 	return IRQ_WAKE_THREAD;
 }
@@ -1167,6 +1168,7 @@ static irqreturn_t rtw_pci_interrupt_threadfn(int irq, void *dev)
 
 	spin_lock_bh(&rtwpci->irq_lock);
 	rtw_pci_irq_recognized(rtwdev, rtwpci, irq_status);
+	lx_irq_had(irq, irq_status[0] | irq_status[1] | irq_status[3]);
 
 	if (irq_status[0] & IMR_MGNTDOK)
 		rtw_pci_tx_isr(rtwdev, rtwpci, RTW_TX_QUEUE_MGMT);

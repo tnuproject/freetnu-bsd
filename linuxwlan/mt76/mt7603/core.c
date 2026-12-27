@@ -22,6 +22,7 @@ irqreturn_t mt7603_irq_handler(int irq, void *dev_instance)
 		return IRQ_NONE;
 
 	trace_dev_irq(&dev->mt76, intr, dev->mt76.mmio.irqmask);
+	lx_irq_had(irq, intr & dev->mt76.mmio.irqmask);
 
 	intr &= dev->mt76.mmio.irqmask;
 

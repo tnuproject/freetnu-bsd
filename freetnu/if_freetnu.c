@@ -297,7 +297,7 @@ freetnu_if_state(struct freetnu_if *fi, int what)
 		return (!fi->fi_dead && ISSET(ifp->if_flags, IFF_RUNNING) &&
 		    LINK_STATE_IS_UP(fi->fi_link));
 	case FREETNU_IF_MBPS:
-		baud = fi->fi_baudrate;
+		baud = fi->fi_dead ? 0 : fi->fi_ifp->if_baudrate;
 		if (baud == 0 && fi->fi_media != 0)
 			baud = ifmedia_baudrate(fi->fi_media);
 		return (baud / 1000000);
@@ -353,6 +353,8 @@ freetnu_if_describe(struct freetnu_if *fi, char *buf, size_t len)
 	const char *name = NULL;
 	uint64_t w = fi->fi_media;
 
+	if (freetnu_wlan_mbps(fi) > 0)
+		return (snprintf(buf, len, "%d Mbit/s", freetnu_wlan_mbps(fi)));
 	if (w == 0 || IFM_SUBTYPE(w) == IFM_NONE)
 		return (snprintf(buf, len, "%s", ""));
 	for (d = freetnu_ifm_subtypes; d->ifmt_string != NULL; d++)

@@ -933,6 +933,7 @@ lxm_tx(struct lxm *m, struct lx_out *o, int flags, int keyid)
 		tid = *ieee80211_get_qos_ctl(h) & IEEE80211_QOS_CTL_TID_MASK;
 	else if (!mgmt)
 		info->flags |= IEEE80211_TX_CTL_ASSIGN_SEQ;
+	info->flags |= IEEE80211_TX_CTL_FIRST_FRAGMENT;		/* (there are no others) */
 	if (is_multicast_ether_addr(h->addr1))
 		info->flags |= IEEE80211_TX_CTL_NO_ACK;
 	if (flags & LXM_TX_EAPOL) {
@@ -1002,7 +1003,9 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	r.stamp = st->mactime;
 	r.same_pn = (st->flag & RX_FLAG_ALLOW_SAME_PN) != 0;
 	r.ordered = ieee80211_hw_check(hw, SUPPORTS_REORDERING_BUFFER);
-	if (ieee80211_has_protected(h->frame_control) && (st->flag & RX_FLAG_DECRYPTED)) {
+	/* ath10k takes the bit "protected" away with the number: it is the flag that says so. */
+	if ((st->flag & RX_FLAG_DECRYPTED) &&
+	    (ieee80211_has_protected(h->frame_control) || (st->flag & RX_FLAG_IV_STRIPPED))) {
 		r.decrypted = 1;
 		/* (without its number it has not got its sum either) */
 		if (!(st->flag & (RX_FLAG_MIC_STRIPPED | RX_FLAG_IV_STRIPPED)))
@@ -1227,6 +1230,13 @@ sta_caps(struct lxm *m, const struct lx_bss *b)
 		l->he_cap.has_he = true;
 		memcpy(l->he_cap.he_cap_elem.mac_cap_info, b->he_mac, sizeof(b->he_mac));
 		memcpy(l->he_cap.he_cap_elem.phy_cap_info, b->he_phy, sizeof(b->he_phy));
+		if (b->he_phy[6] & IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT) {
+			/* what they are is not kept by net80211: the longest padding is always right */
+			l->he_cap.he_cap_elem.phy_cap_info[6] &= ~IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT;
+			l->he_cap.he_cap_elem.phy_cap_info[9] &= ~IEEE80211_HE_PHY_CAP9_NOMINAL_PKT_PADDING_MASK;
+			l->he_cap.he_cap_elem.phy_cap_info[9] |= IEEE80211_HE_PHY_CAP9_NOMINAL_PKT_PADDING_16US <<
+			    IEEE80211_HE_PHY_CAP9_NOMINAL_PKT_PADDING_POS;
+		}
 		l->he_cap.he_mcs_nss_supp.rx_mcs_80 = cpu_to_le16(both(b->he_rx80, le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_80)));
 		l->he_cap.he_mcs_nss_supp.tx_mcs_80 = cpu_to_le16(both(b->he_tx80, le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80)));
 		l->he_cap.he_mcs_nss_supp.rx_mcs_160 = cpu_to_le16(both(b->he_rx160, le16_to_cpu(he->he_mcs_nss_supp.tx_mcs_160)));
@@ -1333,8 +1343,16 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	c->vht_ldpc = b->has_vht && (b->vht & IEEE80211_VHT_CAP_RXLDPC) != 0;
 	c->he_support = b->has_he;
 	c->he_ldpc = b->has_he;
-	if (b->has_he)
-		c->he_oper.params = b->he_oper[0] | b->he_oper[1] << 8 | b->he_oper[2] << 16;
+	c->assoc_capability = b->capinfo;
+	if (b->has_he) {
+		u32 p = b->he_oper[0] | b->he_oper[1] << 8 | b->he_oper[2] << 16 | (u32)b->he_oper[3] << 24;
+
+		c->he_oper.params = p;
+		c->he_bss_color.color = (p >> 24) & 0x3f;
+		c->he_bss_color.enabled = !(p >> 31);
+		c->htc_trig_based_pkt_ext = p & 7;
+		c->frame_time_rts_th = (p >> 4) & 0x3ff;
+	}
 	sta_caps(m, b);
 	e = sta_to(m, IEEE80211_STA_AUTH);
 	if (e == 0)
@@ -1395,14 +1413,39 @@ lxm_update(struct lxm *m, const struct lx_bss *b)
 	UNLOCK(m);
 }
 
+/* What waits and was meant for a key that goes: it has its number, and points to it. */
+static void
+txq_drop_key(struct lxm *m, struct ieee80211_txq *t, const struct ieee80211_key_conf *k)
+{
+	struct sk_buff *s, *n;
+	struct mtxq *q;
+
+	if (t == NULL)
+		return;
+	q = MTXQ(t);
+	skb_queue_walk_safe(&q->q, s, n)
+		if (IEEE80211_SKB_CB(s)->control.hw_key == k) {
+			__skb_unlink(s, &q->q);
+			m->waiting--;
+			kfree_skb(s);
+		}
+}
+
 static void
 key_off(struct lxm *m, int i, int tell)
 {
 	struct ieee80211_key_conf *k = m->keys[i].k;
+	int t;
 
 	if (k == NULL)
 		return;
 	m->keys[i].k = NULL;
+	if (m->sta != NULL)
+		for (t = 0; t < TXQS; t++)
+			txq_drop_key(m, m->sta->txq[t], k);
+	if (m->vif != NULL)
+		txq_drop_key(m, m->vif->txq, k);
+	room_again(m);
 	if (tell)
 		m->ops->set_key(&m->hw, DISABLE_KEY, m->vif, i == 0 ? m->sta : NULL, k);
 	synchronize_rcu();
@@ -1929,6 +1972,7 @@ vif_new(struct lxm *m)
 	ether_addr_copy(v->vif.bss_conf.addr, m->wiphy.perm_addr);
 	v->vif.bss_conf.vif = &v->vif;
 	v->vif.bss_conf.bssid = v->vif.cfg.ap_addr;
+	v->vif.bss_conf.txpower = INT_MIN;	/* not known before there is a channel: 0 would be 0 dBm */
 	v->vif.link_conf[0] = &v->vif.bss_conf;
 	v->vif.cab_queue = IEEE80211_INVAL_HW_QUEUE;
 	for (i = 0; i < IEEE80211_NUM_ACS; i++)
@@ -1983,7 +2027,7 @@ card_on(struct lxm *m)
 	set_queues(m, NULL);
 	if (m->ops->set_rts_threshold != NULL)
 		m->ops->set_rts_threshold(&m->hw, -1, m->wiphy.rts_threshold);
-	changed(m, BSS_CHANGED_ERP_CTS_PROT | BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT | BSS_CHANGED_TXPOWER);
+	changed(m, BSS_CHANGED_ERP_CTS_PROT | BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT);
 	return (0);
 }
 
@@ -2332,6 +2376,69 @@ frame_new(struct ieee80211_hw *hw, size_t n)
 	if (s != NULL)
 		skb_reserve(s, roundup2(hw->extra_tx_headroom, 4));
 	return (s);
+}
+
+/* A frame of our own, to the access point, past the queues. */
+static void
+send_own(struct lxm *m, struct sk_buff *s, int tid, int ac)
+{
+	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(s);
+
+	memset(info, 0, sizeof(*info));
+	info->band = m->home.chan->band;
+	info->control.vif = m->vif;
+	info->flags = IEEE80211_TX_INTFL_DONT_ENCRYPT | IEEE80211_TX_CTL_FIRST_FRAGMENT;
+	s->priority = tid;
+	s->protocol = htons(ETH_P_802_3);
+	skb_reset_mac_header(s);
+	skb_set_queue_mapping(s, ac);
+	info->hw_queue = m->vif->hw_queue[ac];
+	lx_rate_choose(&m->hw, m->sta, s, info);
+	drv_tx(m, m->sta, s);
+}
+
+/* Frames were given up: the access point need not wait for those before `ssn' (shifted already). */
+void
+linuxkpi_ieee80211_send_bar(struct ieee80211_vif *v, uint8_t *ra, uint16_t tid, uint16_t ssn)
+{
+	struct lxm *m = MVIF(v)->m;
+	struct ieee80211_frame_bar *b;
+	struct sk_buff *s;
+
+	if (!m->started || m->dead || !m->sta_known || m->sta == NULL || m->home.chan == NULL || tid >= 8 || m->sta->txq[tid] == NULL ||
+	    (s = frame_new(&m->hw, sizeof(*b))) == NULL)
+		return;
+	b = skb_put_zero(s, sizeof(*b));
+	b->i_fc[0] = IEEE80211_FC0_TYPE_CTL | IEEE80211_FC0_SUBTYPE_BAR;
+	memcpy(b->i_ra, ra, ETH_ALEN);
+	memcpy(b->i_ta, v->addr, ETH_ALEN);
+	b->i_ctl = htole16(0x0004 | tid << 12);		/* compressed */
+	b->i_seq = htole16(ssn);
+	send_own(m, s, tid, m->sta->txq[tid]->ac);
+}
+
+/* The card has one antenna less for a while: how many streams the access point may send. */
+void
+linuxkpi_ieee80211_request_smps(struct ieee80211_vif *v, enum ieee80211_smps_mode smps)
+{
+	struct lxm *m = MVIF(v)->m;
+	struct ieee80211_hdr_3addr *h;
+	struct sk_buff *s;
+	uint8_t *p;
+
+	if (!m->started || m->dead || !v->cfg.assoc || m->sta == NULL || m->home.chan == NULL || !m->sta->deflink.ht_cap.ht_supported ||
+	    (s = frame_new(&m->hw, sizeof(*h) + 3)) == NULL)
+		return;
+	h = skb_put_zero(s, sizeof(*h));
+	h->frame_control = cpu_to_le16(IEEE80211_FTYPE_MGMT | IEEE80211_STYPE_ACTION);
+	memcpy(h->addr1, v->cfg.ap_addr, ETH_ALEN);
+	memcpy(h->addr2, v->addr, ETH_ALEN);
+	memcpy(h->addr3, v->cfg.ap_addr, ETH_ALEN);
+	p = skb_put(s, 3);
+	p[0] = 7;		/* HT (never protected) */
+	p[1] = 1;		/* SM power save */
+	p[2] = smps == IEEE80211_SMPS_STATIC ? 1 : smps == IEEE80211_SMPS_DYNAMIC ? 3 : 0;
+	send_own(m, s, 7, IEEE80211_AC_VO);
 }
 
 struct sk_buff *

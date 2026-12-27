@@ -145,6 +145,17 @@ freetnu_wlan_sae_pwe(struct ieee80211com *ic, const struct ieee80211_node *ni)
 	    ic->ic_myaddr, ni->ni_macaddr, ic->ic_sae_pwe));
 }
 
+/*
+ * The drivers from Linux choose their rates by themselves, and net80211 would
+ * say MCS 0 for ever: what the last frame came at, or 0.
+ */
+int
+freetnu_wlan_mbps(struct freetnu_if *fi)
+{
+	return (fi->fi_wlan && !fi->fi_dead ?
+	    ((struct ieee80211com *)fi->fi_ifp)->ic_mbps : 0);
+}
+
 /* Where the station is; `n` describes the network it is in or joining. */
 int
 freetnu_wlan_state(struct freetnu_if *fi, struct freetnu_wlan_node *n)

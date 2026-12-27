@@ -30,6 +30,7 @@ void	disable_irq(unsigned int);
 void	disable_irq_nosync(unsigned int);
 void	enable_irq(unsigned int);
 void	synchronize_irq(unsigned int);
+void	lx_irq_had(unsigned int, u32);	/* (ours) what an interrupt had to tell; 0: nothing */
 #define request_irq(i, h, f, n, a)			lx_request_irq(NULL, i, h, NULL, f, a)
 #define request_threaded_irq(i, h, t, f, n, a)		lx_request_irq(NULL, i, h, t, f, a)
 #define devm_request_irq(d, i, h, f, n, a)		lx_request_irq(d, i, h, NULL, f, a)

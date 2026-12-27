@@ -15,6 +15,7 @@
  *	64	with 4: it has a table of the rates for each station (as MediaTek's)
  *	128	its driver is ready 2 s after it has been loaded
  *	256	its firmware agrees by itself to receive A-MPDUs
+ *	512	what it decrypts comes without number, sum and the bit "protected" (as ath10k's)
  */
 #include <linux/module.h>
 #include <linux/skbuff.h>
@@ -38,6 +39,7 @@ uint64_t freetnu_option_num(const char *);
 #define F_TABLE		64
 #define F_LATER		128
 #define F_AGREES	256
+#define F_STRIPS	512
 
 struct sim {
 	struct ieee80211_hw	*hw;
@@ -224,6 +226,13 @@ sim_rx_work(struct work_struct *w)
 					continue;
 				}
 				st.flag |= RX_FLAG_DECRYPTED | RX_FLAG_MMIC_STRIPPED;
+				if ((flags & F_STRIPS) && ieee80211_is_data(h->frame_control)) {
+					st.flag |= RX_FLAG_IV_STRIPPED | RX_FLAG_MIC_STRIPPED;
+					h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_PROTECTED);
+					memmove(skb->data + 8, skb->data, hlen);
+					skb_pull(skb, 8);
+					skb_trim(skb, skb->len - 8);
+				}
 			}
 		}
 		memcpy(IEEE80211_SKB_RXCB(skb), &st, sizeof(st));

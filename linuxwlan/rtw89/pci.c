@@ -960,6 +960,7 @@ static irqreturn_t rtw89_pci_interrupt_threadfn(int irq, void *dev)
 	spin_lock_irqsave(&rtwpci->irq_lock, flags);
 	rtw89_chip_recognize_intrs(rtwdev, rtwpci, &isrs);
 	spin_unlock_irqrestore(&rtwpci->irq_lock, flags);
+	lx_irq_had(irq, isrs.halt_c2h_isrs | isrs.isrs[0] | isrs.isrs[1]);
 
 	if (unlikely(isrs.isrs[0] & isr_def->isr_rdu))
 		rtw89_pci_isr_rxd_unavail(rtwdev, rtwpci);
@@ -1004,6 +1005,7 @@ static irqreturn_t rtw89_pci_interrupt_handler(int irq, void *dev)
 	unsigned long flags;
 	irqreturn_t irqret = IRQ_WAKE_THREAD;
 
+	lx_irq_had(irq, 0);
 	spin_lock_irqsave(&rtwpci->irq_lock, flags);
 
 	/* If interrupt event is on the road, it is still trigger interrupt

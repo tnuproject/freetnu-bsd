@@ -43,6 +43,7 @@ struct freetnu_if {
 
 int	freetnu_wlan_is(struct ifnet *);
 int	freetnu_wlan_wanted(struct freetnu_if *);
+int	freetnu_wlan_mbps(struct freetnu_if *);
 void	freetnu_wlan_configure(struct freetnu_if *);
 
 #endif

@@ -342,7 +342,7 @@ struct ieee80211_bss_conf {
 	uint32_t				sync_device_ts;
 	uint64_t				sync_tsf;
 	uint16_t				beacon_int;
-	int16_t					txpower;
+	int					txpower;	/* INT_MIN: not known */
 	uint8_t					txpower_type;
 	uint32_t				basic_rates;
 	int					mcast_rate[NUM_NL80211_BANDS];
@@ -1799,25 +1799,8 @@ ieee80211_ie_split(const u8 *ies, size_t ies_len,
 	return (x);
 }
 
-static __inline void
-ieee80211_request_smps(struct ieee80211_vif *vif, u_int link_id,
-    enum ieee80211_smps_mode smps)
-{
-	static const char *smps_mode_name[] = {
-		"SMPS_OFF",
-		"SMPS_STATIC",
-		"SMPS_DYNAMIC",
-		"SMPS_AUTOMATIC",
-	};
-
-	if (vif->type != NL80211_IFTYPE_STATION)
-		return;
-
-	if (smps >= nitems(smps_mode_name))
-		panic("%s: unsupported smps value: %d\n", __func__, smps);
-
-	IMPROVE("XXX LKPI80211 TODO smps %d %s\n", smps, smps_mode_name[smps]);
-}
+void	linuxkpi_ieee80211_request_smps(struct ieee80211_vif *, enum ieee80211_smps_mode);
+#define	ieee80211_request_smps(_v, _link, _m)	linuxkpi_ieee80211_request_smps(_v, _m)
 
 static __inline void
 ieee80211_tdls_oper_request(struct ieee80211_vif *vif, uint8_t *addr,
@@ -2445,12 +2428,7 @@ ieee80211_get_unsol_bcast_probe_resp_tmpl(struct ieee80211_hw *hw,
 	return (NULL);
 }
 
-static __inline void
-linuxkpi_ieee80211_send_bar(struct ieee80211_vif *vif, uint8_t *ra, uint16_t tid,
-    uint16_t ssn)
-{
-	TODO();
-}
+void	linuxkpi_ieee80211_send_bar(struct ieee80211_vif *, uint8_t *, uint16_t, uint16_t);
 
 static __inline void
 ieee80211_resume_disconnect(struct ieee80211_vif *vif)
