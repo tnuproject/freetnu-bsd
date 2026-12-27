@@ -7,8 +7,15 @@
 static void
 say(int level, struct device *d, const char *f, va_list ap)
 {
+	static const char *last;
+	static int when;
 	char s[256];
 
+	/* (a card that is gone says so at each tick) */
+	if (f == last && ticks - when < hz)
+		return;
+	last = f;
+	when = ticks;
 	lx_vsnprintf(s, sizeof(s), f, ap);
 	lx_dev_printk(level, d, "%s", s);
 }
