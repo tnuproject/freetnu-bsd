@@ -34,6 +34,9 @@ device	ipheth: ether, ifnet, ifmedia
 attach	ipheth at uhub
 device	uche: ether, ifnet, ifmedia
 attach	uche at uhub
+# Realtek RTL8191SE/8192SE, which OpenBSD has only as a USB device (rsu)
+device	rse: ifnet, wlan, firmload
+attach	rse at pci
 file	dev/usb/usbdi.c
 file	dev/usb/usbdi_util.c
 file	dev/usb/usb_mem.c

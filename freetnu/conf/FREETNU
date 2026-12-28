@@ -135,6 +135,7 @@ iwm*		at pci?		# Intel WiFi Link 7xxx/8xxx/9xxx
 iwx*		at pci?		# Intel Wi-Fi 6 AX2xx
 rtw*		at pci?		# Realtek 8180
 rtwn*		at pci?		# Realtek 8188CE/8192CE/8188EE/8723AE
+rse*		at pci?		# Realtek 8191SE/8192SE
 ath*		at pci?		# Atheros AR5k (802.11a/b/g)
 athn*		at pci?		# Atheros AR9k (802.11a/g/n)
 qwx*		at pci?		# Qualcomm 802.11ax
