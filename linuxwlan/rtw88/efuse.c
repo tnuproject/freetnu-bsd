@@ -92,6 +92,17 @@ static int rtw_dump_physical_efuse_map(struct rtw_dev *rtwdev, u8 *map)
 	u32 addr;
 	u32 cnt;
 
+#ifdef __FreeTNU__
+	if (chip->ops->own_efuse_byte) {
+		for (addr = 0; addr < size; addr++) {
+			int ret = chip->ops->own_efuse_byte(rtwdev, addr, map + addr);
+
+			if (ret)
+				return ret;
+		}
+		return 0;
+	}
+#endif
 	rtw_chip_efuse_grant_on(rtwdev);
 
 	switch_efuse_bank(rtwdev);

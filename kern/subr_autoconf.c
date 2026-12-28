@@ -496,6 +496,7 @@ config_attach(struct device *parent, void *match, void *aux, cfprint_t print)
 	if (freetnu_guard_attach(ca->ca_attach, parent, dev, aux,
 	    dev->dv_xname)) {
 		/* It is not there for anybody; what it has of memory stays. */
+		freetnu_if_lost(dev);
 		TAILQ_REMOVE(&alldevs, dev, dv_list);
 		cd->cd_devs[dev->dv_unit] = NULL;
 		config_drop_deferred(dev);

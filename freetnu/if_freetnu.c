@@ -372,6 +372,23 @@ freetnu_if_describe(struct freetnu_if *fi, char *buf, size_t len)
 }
 
 /*
+ * The device that `softc' belongs to. A driver's own part need not begin with
+ * its struct device (urtwn(4) has it in the middle), and need not be in one.
+ */
+static struct device *
+device_of(const void *softc)
+{
+	struct device *dv;
+	const char *p = softc;
+
+	TAILQ_FOREACH(dv, &alldevs, dv_list)
+		if (p >= (const char *)dv && dv->dv_cfdata != NULL &&
+		    p < (const char *)dv + dv->dv_cfdata->cf_attach->ca_devsize)
+			return (dv);
+	return (NULL);
+}
+
+/*
  * Where the device of an interface is: bus << 16 | device << 8 | function,
  * or -1 when it is not a PCI device. The softc of every driver starts with
  * its struct device, and pci(4) keeps the tag of each child.
@@ -379,9 +396,20 @@ freetnu_if_describe(struct freetnu_if *fi, char *buf, size_t len)
 int
 freetnu_if_location(struct freetnu_if *fi)
 {
-	struct device *dv = fi->fi_ifp->if_softc;
+	struct device *dv = device_of(fi->fi_ifp->if_softc);
 
 	return (dv == NULL ? -1 : freetnu_pci_location(dv));
+}
+
+/* The attach function of `dev' has failed, perhaps after it had made an interface: that one is nothing any more. */
+void
+freetnu_if_lost(struct device *dev)
+{
+	struct freetnu_if *fi;
+
+	TAILQ_FOREACH(fi, &freetnu_ifs, fi_list)
+		if (!fi->fi_dead && device_of(fi->fi_ifp->if_softc) == dev)
+			freetnu_ether_ifdetach(fi->fi_ifp);
 }
 
 struct freetnu_if *

@@ -389,6 +389,15 @@ int rtw_mac_power_on(struct rtw_dev *rtwdev)
 {
 	int ret = 0;
 
+#ifdef __FreeTNU__
+	if (rtwdev->chip->ops->own_mac_power) {
+		ret = rtwdev->chip->ops->own_mac_power(rtwdev, true);
+		if (ret)
+			goto err;
+		set_bit(RTW_FLAG_POWERON, rtwdev->flags);
+		return 0;
+	}
+#endif
 	ret = rtw_mac_pre_system_cfg(rtwdev);
 	if (ret)
 		goto err;
@@ -421,6 +430,13 @@ err:
 
 void rtw_mac_power_off(struct rtw_dev *rtwdev)
 {
+#ifdef __FreeTNU__
+	if (rtwdev->chip->ops->own_mac_power) {
+		clear_bit(RTW_FLAG_POWERON, rtwdev->flags);
+		rtwdev->chip->ops->own_mac_power(rtwdev, false);
+		return;
+	}
+#endif
 	rtw_mac_power_switch(rtwdev, false);
 }
 
@@ -449,6 +465,17 @@ static bool check_firmware_size(const u8 *data, u32 size)
 
 static void wlan_cpu_enable(struct rtw_dev *rtwdev, bool enable)
 {
+#ifdef __FreeTNU__
+	if (rtwdev->chip->id == RTW_CHIP_TYPE_8710B) {
+		/* the CPU's own bit is next to the firmware's */
+		if (enable)
+			rtw_write8_set(rtwdev, REG_MCUFW_CTRL + 3, BIT(0));
+		else
+			rtw_write8_clr(rtwdev, REG_MCUFW_CTRL + 3, BIT(0));
+		udelay(50);
+		return;
+	}
+#endif
 	if (enable) {
 		/* cpu io interface enable */
 		rtw_write8_set(rtwdev, REG_RSV_CTRL + 1, BIT_WLMCU_IOIF);
@@ -1128,6 +1155,13 @@ static int txdma_queue_mapping(struct rtw_dev *rtwdev)
 	txdma_pq_map |= BIT_TXDMA_BEQ_MAP(rqpn->dma_map_be);
 	txdma_pq_map |= BIT_TXDMA_VIQ_MAP(rqpn->dma_map_vi);
 	txdma_pq_map |= BIT_TXDMA_VOQ_MAP(rqpn->dma_map_vo);
+#ifdef __FreeTNU__
+	if (chip->id == RTW_CHIP_TYPE_8192F)	/* three bits for each queue instead of two */
+		rtw_write32_mask(rtwdev, REG_TXDMA_PQ_MAP, GENMASK(21, 4), rqpn->dma_map_vo |
+		    rqpn->dma_map_vi << 3 | rqpn->dma_map_be << 6 | rqpn->dma_map_bk << 9 |
+		    rqpn->dma_map_mg << 12 | rqpn->dma_map_hi << 15);
+	else
+#endif
 	rtw_write16(rtwdev, REG_TXDMA_PQ_MAP, txdma_pq_map);
 
 	rtw_write8(rtwdev, REG_CR, 0);

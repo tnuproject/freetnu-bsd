@@ -200,6 +200,8 @@ enum rtw_chip_type {
 	RTW_CHIP_TYPE_8814A,
 #ifdef __FreeTNU__
 	RTW_CHIP_TYPE_8192E,		/* own/rtw88/rtw8192e.c */
+	RTW_CHIP_TYPE_8192F,
+	RTW_CHIP_TYPE_8710B,
 #endif
 };
 
@@ -927,6 +929,12 @@ struct rtw_chip_ops {
 	void (*coex_set_rfe_type)(struct rtw_dev *rtwdev);
 	void (*coex_set_wl_tx_power)(struct rtw_dev *rtwdev, u8 wl_pwr);
 	void (*coex_set_wl_rx_gain)(struct rtw_dev *rtwdev, bool low_gain);
+#ifdef __FreeTNU__
+	/* what a chip of own/rtw88 does in its own way */
+	void (*own_setup)(struct rtw_dev *rtwdev);	/* after its version and paths were read */
+	int (*own_mac_power)(struct rtw_dev *rtwdev, bool on);
+	int (*own_efuse_byte)(struct rtw_dev *rtwdev, u16 addr, u8 *data);
+#endif
 };
 
 #define RTW_PWR_POLLING_CNT	20000
@@ -1329,6 +1337,9 @@ struct rtw_chip_info {
 	const struct rtw_hw_reg *btg_reg;
 	const struct rtw_reg_domain *coex_info_hw_regs;
 	u32 wl_fw_desired_ver;
+#ifdef __FreeTNU__
+	const s8 *own_lna;	/* own/rtw88/n11.c: the gain of its first amplifier, by its number */
+#endif
 };
 
 enum rtw_coex_bt_state_cnt {
@@ -2063,6 +2074,10 @@ struct rtw_hw_scan_info {
 };
 
 struct rtw_dev {
+#ifdef __FreeTNU__
+	bool own_new_agc;	/* own/rtw88 */
+	u8 own_board;
+#endif
 	struct ieee80211_hw *hw;
 	struct device *dev;
 

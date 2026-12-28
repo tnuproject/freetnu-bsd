@@ -70,6 +70,21 @@ static void rtw_usb_reg_sec(struct rtw_dev *rtwdev, u32 addr, __le32 *data)
 			__func__, t_reg, t_len, status);
 }
 
+#ifdef __FreeTNU__
+/*
+ * Where a register is. The RTL8710B has its first 256 at 0x8000, and the one
+ * of the firmware's download sixteen further.
+ */
+static u32 rtw_usb_reg(struct rtw_dev *rtwdev, u32 addr)
+{
+	if (rtwdev->chip->id != RTW_CHIP_TYPE_8710B || addr > 0xff)
+		return addr;
+	if (addr >= REG_MCUFW_CTRL && addr < REG_MCUFW_CTRL + 4)
+		addr += 0x10;
+	return addr | 0x8000;
+}
+#endif
+
 static u32 rtw_usb_read(struct rtw_dev *rtwdev, u32 addr, u16 len)
 {
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
@@ -88,6 +103,9 @@ static u32 rtw_usb_read(struct rtw_dev *rtwdev, u32 addr, u16 len)
 
 	data = &rtwusb->usb_data[idx];
 
+#ifdef __FreeTNU__
+	addr = rtw_usb_reg(rtwdev, addr);
+#endif
 	ret = usb_control_msg(udev, usb_rcvctrlpipe(udev, 0),
 			      RTW_USB_CMD_REQ, RTW_USB_CMD_READ, addr,
 			      RTW_USB_VENQT_CMD_IDX, data, len, 1000);
@@ -140,6 +158,9 @@ static void rtw_usb_write(struct rtw_dev *rtwdev, u32 addr, u32 val, int len)
 
 	*data = cpu_to_le32(val);
 
+#ifdef __FreeTNU__
+	addr = rtw_usb_reg(rtwdev, addr);
+#endif
 	ret = usb_control_msg(udev, usb_sndctrlpipe(udev, 0),
 			      RTW_USB_CMD_REQ, RTW_USB_CMD_WRITE,
 			      addr, 0, data, len, 500);
@@ -184,6 +205,15 @@ static void rtw_usb_write_firmware_page(struct rtw_dev *rtwdev, u32 page,
 	case RTW_CHIP_TYPE_8723D:
 		block_size = 254;
 		break;
+#ifdef __FreeTNU__
+	case RTW_CHIP_TYPE_8192F:
+		block_size = 254;
+		addr = 0x4000;
+		break;
+	case RTW_CHIP_TYPE_8710B:
+		block_size = 4;
+		break;
+#endif
 	default:
 		block_size = 196;
 		break;

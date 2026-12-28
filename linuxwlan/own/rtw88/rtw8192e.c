@@ -32,7 +32,7 @@
 #include "../../rtw88/reg.h"
 #include "../../rtw88/rx.h"
 #include "../../rtw88/efuse.h"
-#include "../../rtw88/rtw8723x.h"
+#include "n11.h"
 #include "rtw8192e_table.h"
 
 #define MAC(reg, cmd, mask, value) \
@@ -128,6 +128,60 @@ radio_table(struct rtw_dev *rtwdev, u8 path)
 	rtw_write32_mask(rtwdev, REG_FPGA0_XA_RF_SW_CTRL, env, was ? 1 : 0);
 }
 
+/* What the MAC of these chips wants once their tables are in. */
+void
+n11_settings(struct rtw_dev *rtwdev)
+{
+	rtw_write32(rtwdev, REG_MAR, 0xffffffff);
+	rtw_write32(rtwdev, REG_MAR + 4, 0xffffffff);
+
+	/* rates: which answer, which are tried after a failure, and how often */
+	rtwdev->dm_info.rrsr_val_init = 0xfff;
+	rtw_write32_mask(rtwdev, REG_RRSR, 0xfffff, rtwdev->dm_info.rrsr_val_init);
+	rtw_write32(rtwdev, REG_DARFRC, 0x01000000);
+	rtw_write32(rtwdev, REG_DARFRCH, 0x07060504);
+	rtw_write32(rtwdev, REG_DARFRCH + 4, 0x01000000);
+	rtw_write32(rtwdev, REG_RARFRCH, 0x07060504);
+	rtw_write32(rtwdev, REG_ARFR0, 0x00000010);
+	rtw_write32(rtwdev, REG_ARFRH0, 0x3e0ff000);
+	rtw_write32(rtwdev, REG_ARFR1_V1, 0x00000010);
+	rtw_write32(rtwdev, REG_ARFRH1_V1, 0x000ff000);
+	rtw_write16(rtwdev, REG_RETRY_LIMIT, 0x0707);
+
+	/* the times between frames */
+	rtw_write16(rtwdev, REG_SPEC_SIFS, 0x100a);
+	rtw_write16(rtwdev, REG_MAC_SPEC_SIFS, 0x100a);
+	rtw_write16(rtwdev, REG_SIFS, 0x100a);
+	rtw_write16(rtwdev, REG_SIFS + 2, 0x100a);
+	rtw_write8(rtwdev, REG_SLOT, 9);
+	rtw_write8(rtwdev, REG_PIFS, 0);
+	rtw_write8(rtwdev, REG_ACKTO, 0x40);
+	rtw_write16(rtwdev, REG_NAV_PROT_LEN, 0x0040);
+	rtw_write8(rtwdev, REG_NAV_UPPER, 0xeb);	/* 30 ms in steps of 128 us */
+	rtw_write16(rtwdev, REG_PROT_MODE_CTRL, 0x08ff);
+	rtw_write32(rtwdev, REG_FAST_EDCA_CTRL, 0x03086666);
+
+	/* beacons */
+	rtw_write16(rtwdev, REG_ATIMWND, 2);
+	rtw_write8(rtwdev, REG_BCN_MAX_ERR, 0xff);
+	rtw_write8(rtwdev, REG_TBTT_PROHIBIT + 1, 0xff);
+	rtw_write8(rtwdev, REG_BCNDMATIM, 2);
+	rtw_write16(rtwdev, REG_BCNTCFG, 0x660f);
+
+	/* many frames in one */
+	rtw_write32(rtwdev, REG_BAR_MODE_CTRL, 0x0201ffff);
+	rtw_write8(rtwdev, REG_AGGR_BREAK_TIME, 0x16);
+	rtw_write8(rtwdev, REG_SINGLE_AMPDU_CTRL, BIT_EN_SINGLE_APMDU);
+	rtw_write8(rtwdev, REG_RX_PKT_LIMIT, 0x20);
+	rtw_write16(rtwdev, REG_MAX_AGGR_NUM, 0x1717);
+
+	/* numbers from the card, a report for each frame, answers to management frames */
+	rtw_write8(rtwdev, REG_HWSEQ_CTRL, 0xff);
+	rtw_write16(rtwdev, REG_FWHW_TXQ_CTRL, 0x1f80);
+	rtw_write32(rtwdev, 0x04fc, 0);
+	rtw_write8_set(rtwdev, REG_CR, BIT_MACTXEN | BIT_MACRXEN);
+}
+
 static void
 rtw8192e_phy_set_param(struct rtw_dev *rtwdev)
 {
@@ -175,55 +229,8 @@ rtw8192e_phy_set_param(struct rtw_dev *rtwdev)
 
 	/* pages of 256 bytes to the air, 128 from it */
 	rtw_write8(rtwdev, REG_PBP, 0x31);
-	rtw_write32(rtwdev, REG_MAR, 0xffffffff);
-	rtw_write32(rtwdev, REG_MAR + 4, 0xffffffff);
-
-	/* rates: which answer, which are tried after a failure, and how often */
-	dm_info->rrsr_val_init = 0xfff;
-	rtw_write32_mask(rtwdev, REG_RRSR, 0xfffff, dm_info->rrsr_val_init);
-	rtw_write32(rtwdev, REG_DARFRC, 0x01000000);
-	rtw_write32(rtwdev, REG_DARFRCH, 0x07060504);
-	rtw_write32(rtwdev, REG_DARFRCH + 4, 0x01000000);
-	rtw_write32(rtwdev, REG_RARFRCH, 0x07060504);
-	rtw_write32(rtwdev, REG_ARFR0, 0x00000010);
-	rtw_write32(rtwdev, REG_ARFRH0, 0x3e0ff000);
-	rtw_write32(rtwdev, REG_ARFR1_V1, 0x00000010);
-	rtw_write32(rtwdev, REG_ARFRH1_V1, 0x000ff000);
-	rtw_write16(rtwdev, REG_RETRY_LIMIT, 0x0707);
-
-	/* the times between frames */
-	rtw_write16(rtwdev, REG_SPEC_SIFS, 0x100a);
-	rtw_write16(rtwdev, REG_MAC_SPEC_SIFS, 0x100a);
-	rtw_write16(rtwdev, REG_SIFS, 0x100a);
-	rtw_write16(rtwdev, REG_SIFS + 2, 0x100a);
-	rtw_write8(rtwdev, REG_SLOT, 9);
-	rtw_write8(rtwdev, REG_PIFS, 0);
-	rtw_write8(rtwdev, REG_ACKTO, 0x40);
-	rtw_write16(rtwdev, REG_NAV_PROT_LEN, 0x0040);
-	rtw_write8(rtwdev, REG_NAV_UPPER, 0xeb);	/* 30 ms in steps of 128 us */
-	rtw_write16(rtwdev, REG_PROT_MODE_CTRL, 0x08ff);
-	rtw_write32(rtwdev, REG_FAST_EDCA_CTRL, 0x03086666);
-
-	/* beacons */
-	rtw_write16(rtwdev, REG_ATIMWND, 2);
-	rtw_write8(rtwdev, REG_BCN_MAX_ERR, 0xff);
-	rtw_write8(rtwdev, REG_TBTT_PROHIBIT + 1, 0xff);
-	rtw_write8(rtwdev, REG_BCNDMATIM, 2);
-	rtw_write16(rtwdev, REG_BCNTCFG, 0x660f);
-
-	/* many frames in one */
-	rtw_write32(rtwdev, REG_BAR_MODE_CTRL, 0x0201ffff);
-	rtw_write8(rtwdev, REG_AGGR_BREAK_TIME, 0x16);
-	rtw_write8(rtwdev, REG_SINGLE_AMPDU_CTRL, BIT_EN_SINGLE_APMDU);
-	rtw_write8(rtwdev, REG_RX_PKT_LIMIT, 0x20);
-	rtw_write16(rtwdev, REG_MAX_AGGR_NUM, 0x1717);
+	n11_settings(rtwdev);
 	rtw_write8_clr(rtwdev, REG_QUEUE_CTRL, BIT(3));	/* RTS as wide as the data */
-
-	/* numbers from the card, a report for each frame, answers to management frames */
-	rtw_write8(rtwdev, REG_HWSEQ_CTRL, 0xff);
-	rtw_write16(rtwdev, REG_FWHW_TXQ_CTRL, 0x1f80);
-	rtw_write32(rtwdev, 0x04fc, 0);
-	rtw_write8_set(rtwdev, REG_CR, BIT_MACTXEN | BIT_MACRXEN);
 
 	rtw_phy_init(rtwdev);
 
@@ -282,8 +289,8 @@ static const struct rtw_hw_reg tx_power[2][DESC_RATEMCS15 + 1] = {
 	},
 };
 
-static void
-rtw8192e_set_tx_power_index(struct rtw_dev *rtwdev)
+void
+n11_set_tx_power_index(struct rtw_dev *rtwdev)
 {
 	struct rtw_hal *hal = &rtwdev->hal;
 	int path, rs, i;
@@ -339,11 +346,8 @@ rtw8192e_query_phy_status(struct rtw_dev *rtwdev, u8 *raw, struct rtw_rx_pkt_sta
 
 /* ---- the measurements ---- */
 
-/* What a path adds to the two halves of its signal (I and Q), as the card measures it: X and Y, for sending and receiving. */
-struct iq { u16 tx[2], rx[2]; bool tx_ok, rx_ok; };
-
 static void
-iq_measure(struct rtw_dev *rtwdev, u8 path, struct iq *r)
+iq_measure(struct rtw_dev *rtwdev, u8 path, struct n11_iq *r)
 {
 	u32 st, at = path * 0x20;
 
@@ -373,15 +377,15 @@ iq_measure(struct rtw_dev *rtwdev, u8 path, struct iq *r)
 	rtw_write32(rtwdev, REG_FPGA0_IQK_11N, 0);
 }
 
-static bool
-iq_same(const u16 a[2], const u16 b[2])
+bool
+n11_iq_same(const u16 a[2], const u16 b[2])
 {
 	return (abs(iqkxy_to_s32(a[0]) - iqkxy_to_s32(b[0])) <= MAX_TOLERANCE &&
 	    abs(iqkxy_to_s32(a[1]) - iqkxy_to_s32(b[1])) <= MAX_TOLERANCE);
 }
 
-static void
-iq_correct_tx(struct rtw_dev *rtwdev, u8 path, const u16 tx[2])
+void
+n11_iq_correct_tx(struct rtw_dev *rtwdev, u8 path, const u16 tx[2])
 {
 	u32 reg = path ? REG_OFDM_0_XB_TX_IQ_IMBALANCE : REG_OFDM_0_XA_TX_IQ_IMBALANCE;
 	u32 c_high = path ? REG_TXIQK_MATRIXB_LSB2_11N : REG_TXIQK_MATRIXA_LSB2_11N;
@@ -396,14 +400,16 @@ iq_correct_tx(struct rtw_dev *rtwdev, u8 path, const u16 tx[2])
 	rtw_write32_mask(rtwdev, REG_OFDM_0_ECCA_THRESHOLD, path ? BIT(25) : BIT(29), c_ext);
 }
 
-static void
-iq_correct_rx(struct rtw_dev *rtwdev, u8 path, const u16 rx[2])
+void
+n11_iq_correct_rx(struct rtw_dev *rtwdev, u8 path, const u16 rx[2])
 {
 	u32 reg = REG_A_RXIQI + 8 * path;
 
 	rtw_write32_mask(rtwdev, reg, BIT_MASK_RXIQ_S1_X, rx[0]);
 	rtw_write32_mask(rtwdev, reg, BIT_MASK_RXIQ_S1_Y1, BIT_SET_RXIQ_S1_Y1(rx[1]));
-	if (path)
+	if (path && rtwdev->chip->id == RTW_CHIP_TYPE_8192F)
+		rtw_write32_mask(rtwdev, 0x0ca8, 0xf0, BIT_SET_RXIQ_S1_Y2(rx[1]));
+	else if (path)
 		rtw_write32_mask(rtwdev, REG_AGCRSSI, 0xf000, BIT_SET_RXIQ_S1_Y2(rx[1]));
 	else
 		rtw_write32_mask(rtwdev, REG_RXIQK_MATRIX_LSB_11N, BIT_MASK_RXIQ_S1_Y2, BIT_SET_RXIQ_S1_Y2(rx[1]));
@@ -417,7 +423,7 @@ static void
 rtw8192e_phy_calibration(struct rtw_dev *rtwdev)
 {
 	struct rtw8723x_iqk_backup_regs saved;
-	struct iq was = {}, is = {};
+	struct n11_iq was = {}, is = {};
 	int i, n;
 	u8 path;
 
@@ -446,8 +452,8 @@ rtw8192e_phy_calibration(struct rtw_dev *rtwdev)
 		for (n = 0; n < 3 && !(tx && rx); n++) {
 			iq_measure(rtwdev, path, &is);
 			if (n > 0) {
-				tx = is.tx_ok && was.tx_ok && iq_same(is.tx, was.tx);
-				rx = is.rx_ok && was.rx_ok && iq_same(is.rx, was.rx);
+				tx = is.tx_ok && was.tx_ok && n11_iq_same(is.tx, was.tx);
+				rx = is.rx_ok && was.rx_ok && n11_iq_same(is.rx, was.rx);
 			}
 			was = is;
 		}
@@ -455,9 +461,9 @@ rtw8192e_phy_calibration(struct rtw_dev *rtwdev)
 		    is.tx[0], is.tx[1], tx ? "" : " (not used)", is.rx[0], is.rx[1], rx ? "" : " (not used)");
 		rtw8723x_iqk_restore_regs(rtwdev, &saved);
 		if (tx)
-			iq_correct_tx(rtwdev, path, is.tx);
+			n11_iq_correct_tx(rtwdev, path, is.tx);
 		if (rx)
-			iq_correct_rx(rtwdev, path, is.rx);
+			n11_iq_correct_rx(rtwdev, path, is.rx);
 	}
 	rtwdev->dm_info.iqk.done = true;
 }
@@ -500,12 +506,12 @@ rtw8192e_read_efuse(struct rtw_dev *rtwdev, u8 *log_map)
 	return (ret);
 }
 
-static void rtw8192e_coex_init(struct rtw_dev *rtwdev) { }
-static void rtw8192e_coex_gnt_fix(struct rtw_dev *rtwdev) { }
-static void rtw8192e_coex_gnt_debug(struct rtw_dev *rtwdev) { }
-static void rtw8192e_coex_rfe_type(struct rtw_dev *rtwdev) { }
-static void rtw8192e_coex_tx_power(struct rtw_dev *rtwdev, u8 wl_pwr) { }
-static void rtw8192e_coex_rx_gain(struct rtw_dev *rtwdev, bool low_gain) { }
+void n11_coex_init(struct rtw_dev *rtwdev) { }
+void n11_coex_gnt_fix(struct rtw_dev *rtwdev) { }
+void n11_coex_gnt_debug(struct rtw_dev *rtwdev) { }
+void n11_coex_rfe_type(struct rtw_dev *rtwdev) { }
+void n11_coex_tx_power(struct rtw_dev *rtwdev, u8 wl_pwr) { }
+void n11_coex_rx_gain(struct rtw_dev *rtwdev, bool low_gain) { }
 
 static const struct rtw_chip_ops rtw8192e_ops = {
 	.power_on = rtw_power_on,
@@ -521,16 +527,16 @@ static const struct rtw_chip_ops rtw8192e_ops = {
 	.cfg_ldo25 = rtw8723x_cfg_ldo25,
 	.efuse_grant = rtw8723x_efuse_grant,
 	.false_alarm_statistics = rtw8723x_false_alarm_statistics,
-	.set_tx_power_index = rtw8192e_set_tx_power_index,
+	.set_tx_power_index = n11_set_tx_power_index,
 	.phy_calibration = rtw8192e_phy_calibration,
 	.cck_pd_set = rtw_phy_cck_pd_set,
 	.pwr_track = rtw8192e_pwr_track,
-	.coex_set_init = rtw8192e_coex_init,
-	.coex_set_gnt_fix = rtw8192e_coex_gnt_fix,
-	.coex_set_gnt_debug = rtw8192e_coex_gnt_debug,
-	.coex_set_rfe_type = rtw8192e_coex_rfe_type,
-	.coex_set_wl_tx_power = rtw8192e_coex_tx_power,
-	.coex_set_wl_rx_gain = rtw8192e_coex_rx_gain,
+	.coex_set_init = n11_coex_init,
+	.coex_set_gnt_fix = n11_coex_gnt_fix,
+	.coex_set_gnt_debug = n11_coex_gnt_debug,
+	.coex_set_rfe_type = n11_coex_rfe_type,
+	.coex_set_wl_tx_power = n11_coex_tx_power,
+	.coex_set_wl_rx_gain = n11_coex_rx_gain,
 };
 
 /* {high, normal, low, extra, gap}, in pages of 256 bytes; the rest is for all */
@@ -551,11 +557,11 @@ static const struct rtw_hw_reg dig_8192e[] = {
 /* Every rate as strong as its row in the card's fuses says: there is no table of countries with a free licence. */
 static void no_table(struct rtw_dev *rtwdev, const struct rtw_table *tbl) { }
 static const struct rtw_table no_tbl = { .parse = no_table };
-static const struct rtw_rfe_def rfe_defs_8192e[] = { [0] = { .phy_pg_tbl = &no_tbl, .txpwr_lmt_tbl = &no_tbl } };
-static const struct rtw_intf_phy_para_table no_phy_para = {};
+const struct rtw_rfe_def n11_rfe_defs[1] = { [0] = { .phy_pg_tbl = &no_tbl, .txpwr_lmt_tbl = &no_tbl } };
+const struct rtw_intf_phy_para_table n11_no_phy_para = {};
 
-static const u8 rssi_step_8192e[] = { 101, 101, 101, 101 };
-static const struct coex_rf_para rf_para_8192e[] = { { 0, 0, false, 7 } };
+const u8 n11_rssi_step[4] = { 101, 101, 101, 101 };
+const struct coex_rf_para n11_rf_para[1] = { { 0, 0, false, 7 } };
 
 static struct rtw_chip_info rtw8192e_hw_spec = {
 	.ops = &rtw8192e_ops,
@@ -585,12 +591,12 @@ static struct rtw_chip_info rtw8192e_hw_spec = {
 	.page_table = page_table_8192e,
 	.rqpn_table = rqpn_table_8192e,
 	.prioq_addrs = &rtw8723x_common.prioq_addrs,
-	.intf_table = &no_phy_para,
+	.intf_table = &n11_no_phy_para,
 	.dig = dig_8192e,
 	.rf_sipi_addr = { 0x840, 0x844 },
 	.rf_sipi_read_addr = rtw8723x_common.rf_sipi_addr,
-	.rfe_defs = rfe_defs_8192e,
-	.rfe_defs_size = ARRAY_SIZE(rfe_defs_8192e),
+	.rfe_defs = n11_rfe_defs,
+	.rfe_defs_size = ARRAY_SIZE(n11_rfe_defs),
 	.c2h_ra_report_size = 4,
 	.old_datarate_fb_limit = true,
 	.iqk_threshold = 8,
@@ -601,11 +607,11 @@ static struct rtw_chip_info rtw8192e_hw_spec = {
 	.bt_rssi_type = COEX_BTRSSI_RATIO,
 	.ant_isolation = 15,
 	.rssi_tolerance = 2,
-	.wl_rssi_step = rssi_step_8192e,
-	.bt_rssi_step = rssi_step_8192e,
-	.wl_rf_para_num = ARRAY_SIZE(rf_para_8192e),
-	.wl_rf_para_tx = rf_para_8192e,
-	.wl_rf_para_rx = rf_para_8192e,
+	.wl_rssi_step = n11_rssi_step,
+	.bt_rssi_step = n11_rssi_step,
+	.wl_rf_para_num = ARRAY_SIZE(n11_rf_para),
+	.wl_rf_para_tx = n11_rf_para,
+	.wl_rf_para_rx = n11_rf_para,
 };
 
 /* The firmware made for this card, if somebody has put it there; else that of the same chip on USB. */

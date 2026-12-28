@@ -1901,6 +1901,10 @@ static int rtw_chip_parameter_setup(struct rtw_dev *rtwdev)
 		hal->antenna_tx = BB_PATH_A;
 		hal->antenna_rx = BB_PATH_A;
 	}
+#ifdef __FreeTNU__
+	if (chip->ops->own_setup)
+		chip->ops->own_setup(rtwdev);
+#endif
 	hal->rf_phy_num = chip->fix_rf_phy_num ? chip->fix_rf_phy_num :
 			  hal->rf_path_num;
 
