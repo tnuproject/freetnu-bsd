@@ -136,7 +136,7 @@ struct	pkthdr {
 #ifdef __FreeTNU__
 	union {
 	int64_t			 ph_timestamp;	/* packet timestamp */
-	struct { uint8_t l2hlen, l3hlen, l4hlen, l5hlen; };
+	struct { uint8_t l2hlen, l3hlen, l4hlen, l5hlen, inner_l2hlen, inner_l3hlen, inner_l4hlen, inner_l5hlen; };
 	};
 #else
 	int64_t			 ph_timestamp;	/* packet timestamp */

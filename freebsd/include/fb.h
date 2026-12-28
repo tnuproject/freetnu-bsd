@@ -158,6 +158,18 @@ void	fb_dmamap_unload(struct fb_dma_tag *, struct fb_dma_map *);
 void	fb_dmamap_sync(struct fb_dma_tag *, struct fb_dma_map *, int);
 uint64_t fb_vtophys(const void *);
 
+/* where memory is for a card, piece by piece */
+struct sglist_seg { uint64_t ss_paddr; size_t ss_len; };
+int	fb_sglist_add(struct sglist_seg *, int have, int max, const void *p, size_t n);
+
+/* pieces of one size, each in one run of memory; those that come back wait for the next */
+struct fb_zone { struct mutex mx; int size, have, ready; void *free; };
+struct fb_zone *fb_zone_of(int size);
+void	*fb_zone_get(struct fb_zone *);
+void	fb_zone_put(struct fb_zone *, void *);
+void	fb_zone_mbuf(struct mbuf *, void *, struct fb_zone *);
+void	fb_mextref(struct mbuf *, void *, u_int, void (*)(struct mbuf *), void *);
+
 /* ---- devices ---- */
 
 struct fb_method { const char *name; void *fn; };
@@ -220,6 +232,7 @@ int	fb_pci_release(fb_device_t);
 int	fb_pci_where(fb_device_t, int what);	/* 0 bus, 1 device, 2 function */
 void	fb_pci_save(fb_device_t, int restore);
 int	fb_pci_flr(fb_device_t);
+int	fb_pci_root_clear(fb_device_t, int reg, int bits); /* in the express capability of the port that it hangs on; -1: not found */
 int	fb_pci_msix_bar(fb_device_t, int pba);
 
 /* ---- interfaces ---- */

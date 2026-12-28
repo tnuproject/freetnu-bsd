@@ -446,6 +446,47 @@ fb_mextadd(struct mbuf *m, void *buf, u_int n, void (*fn)(struct mbuf *), void *
 	MEXTADD(m, buf, n, 0, kind, e);
 }
 
+/* The same for memory that a driver counts the users of: what is freed calls fn, with the word it gave. */
+static void	(*ref_fn)(struct mbuf *);
+
+static void
+ref_free(caddr_t buf, u_int n, void *a)
+{
+	struct mbuf m;
+
+	m.m_ext.ext_arg = a;
+	(*ref_fn)(&m);
+}
+
+void
+fb_mextref(struct mbuf *m, void *buf, u_int n, void (*fn)(struct mbuf *), void *a)
+{
+	static u_int kind;
+
+	if (kind == 0) {
+		ref_fn = fn;
+		kind = mextfree_register(ref_free);
+	}
+	KASSERT(fn == ref_fn);
+	MEXTADD(m, buf, n, 0, kind, a);
+}
+
+static void
+zone_free(caddr_t buf, u_int n, void *z)
+{
+	fb_zone_put(z, buf);
+}
+
+void
+fb_zone_mbuf(struct mbuf *m, void *p, struct fb_zone *z)
+{
+	static u_int kind;
+
+	if (kind == 0)
+		kind = mextfree_register(zone_free);
+	MEXTADD(m, p, z->size, M_EXTWR, kind, z);
+}
+
 /* Where what comes after the headers of an IPv6 packet at `off' begins, and what it is. */
 int
 fb_ip6_lasthdr(struct mbuf *m, int off, int *proto)

@@ -1,7 +1,8 @@
 FreeBSD releng/15.0, commit 2b7df8c16dc77a6774a4d309477b1238fe725d93 (https://github.com/freebsd/freebsd-src)
 
-dev/bxe dev/cxgb dev/ena dev/gve dev/liquidio dev/mana dev/qlnxe dev/qlxgb dev/qlxgbe dev/sfxge
+dev/bxe dev/cxgb dev/cxgbe dev/ena dev/gve dev/liquidio dev/mana dev/qlnxe dev/qlxgb dev/qlxgbe dev/sfxge
     sys/dev/... (qlnxe: sys/dev/qlnx/qlnxe), without netmap; changes are inside #ifdef __FreeTNU__
+    (cxgbe: without the offloads -- crypto, cudbg, cxgbei, iw_cxgbe, tom --; freetnu.c is ours)
 dev/ena-com
     sys/contrib/ena-com
 include/pcireg.h

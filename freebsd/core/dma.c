@@ -248,6 +248,96 @@ fb_firmware(const char *name, size_t *n)
 	return (loadfirmware(name, &b, n) == 0 ? b : NULL);
 }
 
+/* ---- pieces of one size ---- */
+
+#define SLAB	(64 * 1024)
+
+/* A driver asks for a handful of sizes, always the same: they are never given up. */
+struct fb_zone *
+fb_zone_of(int size)
+{
+	static struct fb_zone zones[8];
+	struct fb_zone *z;
+
+	for (z = zones; z < &zones[nitems(zones)]; z++) {
+		if (z->size == size)
+			return (z);
+		if (z->size == 0) {
+			mtx_init(&z->mx, IPL_NET);
+			z->size = size;
+			return (z);
+		}
+	}
+	panic("fb_zone_of: %d", size);
+}
+
+/* What comes back is kept for the next: a card that receives turns over the same ones. */
+void *
+fb_zone_get(struct fb_zone *z)
+{
+	size_t n = MAX(SLAB, round_page(z->size));
+	void **p;
+	char *slab;
+	int i;
+
+	mtx_enter(&z->mx);
+	if ((p = z->free) != NULL) {
+		z->free = *p;
+		z->have--;
+	}
+	mtx_leave(&z->mx);
+	if (p != NULL)
+		return (p);
+	if ((slab = fb_contigmalloc(n, M_NOWAIT, 0, ~0ULL, PAGE_SIZE, 0)) == NULL)
+		return (NULL);
+	for (i = 1; i < n / z->size; i++)
+		fb_zone_put(z, slab + i * z->size);
+	return (slab);
+}
+
+void
+fb_zone_put(struct fb_zone *z, void *p)
+{
+	mtx_enter(&z->mx);
+	*(void **)p = z->free;
+	z->free = p;
+	z->have++;
+	mtx_leave(&z->mx);
+}
+
+/*
+ * The pieces of memory that the `n' bytes at `p' are in, after the `have' ones
+ * that are at `s' already (s may be NULL: they are only counted, and nothing
+ * is known of what came before). Returns how many there are then, -1 if there
+ * is no room for them.
+ */
+int
+fb_sglist_add(struct sglist_seg *s, int have, int max, const void *p, size_t n)
+{
+	const char *c = p;
+	uint64_t pa, end = have > 0 && s != NULL ? s[have - 1].ss_paddr + s[have - 1].ss_len : ~0ULL;
+	size_t k;
+
+	for (; n > 0; c += k, n -= k) {
+		k = MIN(n, PAGE_SIZE - ((vaddr_t)c & PAGE_MASK));
+		pa = fb_vtophys(c);
+		if (pa == end) {
+			if (s != NULL)
+				s[have - 1].ss_len += k;
+		} else {
+			if (have == max)
+				return (-1);
+			if (s != NULL) {
+				s[have].ss_paddr = pa;
+				s[have].ss_len = k;
+			}
+			have++;
+		}
+		end = pa + k;
+	}
+	return (have);
+}
+
 /* ---- rings of pointers ---- */
 
 struct fb_ring *

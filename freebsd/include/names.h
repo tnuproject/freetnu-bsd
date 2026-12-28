@@ -881,6 +881,8 @@ enum { EXT_CLUSTER = 1, EXT_SFBUF, EXT_JUMBOP, EXT_JUMBO9, EXT_JUMBO16, EXT_PACK
 #define MCLSHIFT		11
 #endif
 #define MT_NOINIT		MT_DATA
+#undef MINCLSIZE
+#define MINCLSIZE		(MHLEN + 1)	/* (what fits in one without a cluster: they copy as much there) */
 #define M_NOFREE		0
 #define M_EXTPG			0
 #undef m_getcl
@@ -1263,5 +1265,152 @@ static __inline struct mbuf *fb_drbr_dequeue_cond(struct fb_ring *r, int (*f)(st
 #define hexdump(p, n, h, f)	do { } while (0)
 #define crc32(p, n)		fb_crc32(p, n)
 static __inline uint32_t fb_crc32(const void *p, size_t n) { const uint8_t *b = p; uint32_t c = ~0U; int k; while (n-- > 0) for (c ^= *b++, k = 0; k < 8; k++) c = c >> 1 ^ (c & 1 ? 0xedb88320 : 0); return (~c); }
+
+/* ---- what cxgbe asks for besides ---- */
+#undef rw_init
+#undef rw_destroy
+#define rwlock			fb_lk
+#define rw_init(l, n)		fb_lock_init(l, n, 0)
+#define rw_destroy(l)		fb_lock_destroy(l)
+#define rw_initialized(l)	((l)->ready)
+#define rw_wlock(l)		fb_lock(l)
+#define rw_wunlock(l)		fb_unlock(l)
+#define rw_rlock(l)		fb_slock(l)
+#define rw_runlock(l)		fb_anyunlock(l)
+#define rw_try_upgrade(l)	0		/* (who asked lets go of it, and takes it anew) */
+#define rw_downgrade(l)		do { } while (0) /* (stays with who has it: rw_runlock() knows) */
+#define rw_assert(l, w)		do { } while (0)
+#define RA_LOCKED		0
+#define RA_RLOCKED		0
+#define RA_WLOCKED		0
+
+#define atomic_fcmpset_64(p, o, n) __atomic_compare_exchange_n(p, o, n, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
+#define atomic_fcmpset_acq_64(p, o, n) atomic_fcmpset_64(p, o, n)
+#define atomic_fcmpset_rel_64(p, o, n) atomic_fcmpset_64(p, o, n)
+#define atomic_cmpset_acq_64(p, o, n) FB_CAS(p, o, n)
+#define atomic_testandset_int(p, b) ((__atomic_fetch_or(p, 1U << (b), __ATOMIC_SEQ_CST) >> (b) & 1) != 0)
+#define atomic_testandclear_int(p, b) ((__atomic_fetch_and(p, ~(1U << (b)), __ATOMIC_SEQ_CST) >> (b) & 1) != 0)
+#define refcount_init(p, n)	FB_PUT(p, n)
+typedef uint32_t		seqc_t;
+#define seqc_write_begin(p)	((void)__atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST))
+#define seqc_write_end(p)	((void)__atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST))
+static __inline seqc_t fb_seqc_read(const seqc_t *p) { seqc_t n; while ((n = __atomic_load_n(p, __ATOMIC_SEQ_CST)) & 1) __asm__ volatile("" ::: "memory"); return (n); }
+#define seqc_read(p)		fb_seqc_read(p)
+#define seqc_consistent(p, n)	(__atomic_load_n(p, __ATOMIC_SEQ_CST) == (n))
+#define cv_wait_sig(c, m)	fb_sleep(c, m, "fbcv", 0)
+
+/* pieces of one size that cards write to, each in one run of memory */
+#define uma_zone_t		struct fb_zone *
+#define uma_zalloc(z, f)	fb_zone_get(z)
+#define uma_zfree(z, p)		fb_zone_put(z, p)
+#define m_getzone(n)		fb_zone_of(n)
+#define m_gettype(n)		(n)
+#define m_cljset(m, p, t)	fb_zone_mbuf(m, p, fb_zone_of(t))
+/* (the function that is called counts by itself: once for each packet that goes) */
+#define m_extaddref(m, p, n, c, f, a1, a2) (FB_ADD(c, 1), fb_mextref(m, p, n, f, a1))
+#define kmsan_mark(p, n, s)	do { } while (0)
+struct sglist { struct sglist_seg *sg_segs; u_int sg_refs; u_short sg_nseg, sg_maxseg; };
+static __inline struct sglist *sglist_alloc(int n, int f) { struct sglist *g = fb_malloc(sizeof(*g) + n * sizeof(struct sglist_seg), (f) | M_ZERO); if (g != NULL) { g->sg_segs = (struct sglist_seg *)(g + 1); g->sg_maxseg = n; } return (g); }
+#define sglist_free(g)		fb_free(g)
+#define sglist_reset(g)		((g)->sg_nseg = 0)
+#define sglist_count(p, n)	fb_sglist_add(NULL, 0, 0x7fff, p, n)
+static __inline int sglist_append_mbuf(struct sglist *g, struct mbuf *m) { int n; for (; m != NULL; m = m->m_next) if (m->m_len > 0) { if ((n = fb_sglist_add(g->sg_segs, g->sg_nseg, g->sg_maxseg, m->m_data, m->m_len)) < 0) return (EFBIG); g->sg_nseg = n; } return (0); }
+
+#define vmem_t			struct fb_vmem
+#define vmem_addr_t		uint64_t
+#define VMEM_ADDR_MIN		0
+#define VMEM_ADDR_MAX		(~0UL)
+#define M_FIRSTFIT		0
+#define vmem_create(...)	((struct fb_vmem *)NULL)	/* (for keys and memory of offloads: nobody has any) */
+#define vmem_destroy(v)		do { } while (0)
+#define vmem_xalloc(...)	ENOMEM
+#define vmem_xfree(...)		do { } while (0)
+#define vmem_alloc(...)		ENOMEM
+#define vmem_free(...)		do { } while (0)
+
+#define HASH_WAITOK		1
+#define HASH_NOWAIT		2
+#undef hashinit
+#define hashinit(n, t, m)	fb_hashinit(n, m, M_WAITOK)
+#define hashinit_flags(n, t, m, f) fb_hashinit(n, m, (f) & HASH_NOWAIT ? M_NOWAIT : M_WAITOK)
+#define hashdestroy(p, t, m)	fb_free(p)
+static __inline void *fb_hashinit(int n, u_long *mask, int f) { u_long k = 1; while (k * 2 <= (u_long)n) k *= 2; *mask = k - 1; return (fb_malloc(k * sizeof(void *), f | M_ZERO)); }
+#define FNV1_32_INIT		((uint32_t)33554467UL)
+#define fnv_32_buf(p, n, h)	fb_fnv_32(p, n, h)
+static __inline uint32_t fb_fnv_32(const void *p, size_t n, uint32_t h) { const uint8_t *b = p; while (n-- > 0) { h *= 0x01000193UL; h ^= *b++; } return (h); }
+#define isspace(c)		((c) == ' ' || (c) >= '\t' && (c) <= '\r')
+#define order_base_2(x)		(flsl((unsigned long)(x) - 1))
+#define qsort(p, n, s, f)	fb_sort(p, n, s, f)
+static __inline void fb_sort(void *p, size_t n, size_t s, int (*f)(const void *, const void *)) { uint8_t *a = p, t; size_t i, j, k; for (i = 1; i < n; i++) for (j = i; j > 0 && (*f)(a + (j - 1) * s, a + j * s) > 0; j--) for (k = 0; k < s; k++) t = a[(j - 1) * s + k], a[(j - 1) * s + k] = a[j * s + k], a[j * s + k] = t; }
+#ifndef __offsetof
+#define __offsetof(t, f)	__builtin_offsetof(t, f)
+#endif
+
+#define CSUM_INNER_IP		0
+#define CSUM_INNER_IP_UDP	0
+#define CSUM_INNER_IP_TCP	0
+#define CSUM_INNER_IP_TSO	0
+#define CSUM_INNER_IP6_UDP	0
+#define CSUM_INNER_IP6_TCP	0
+#define CSUM_INNER_IP6_TSO	0
+#define CSUM_INNER_L3_CALC	0
+#define CSUM_INNER_L3_VALID	0
+#define CSUM_INNER_L4_CALC	0
+#define CSUM_INNER_L4_VALID	0
+#define M_HASHTYPE_SETINNER(m)	do { } while (0)
+#define rcv_tstmp		ph_timestamp
+#define M_TSTMP			0
+#define CURVNET_SET_QUIET(v)	do { } while (0)
+#define VM_GUEST_NO		0
+
+/* filters before the stack, interfaces made by hand, hints from files: none */
+struct pfil_head_args { int pa_version, pa_flags, pa_type; const char *pa_headname; };
+#define pfil_head_t		void *
+#define PFIL_VERSION		0
+#define PFIL_IN			0
+#define PFIL_TYPE_ETHERNET	0
+#define PFIL_HOOKED_IN(p)	0
+#define PFIL_DROPPED		1
+#define PFIL_CONSUMED		2
+#define PFIL_REALLOCED		3
+#define pfil_head_register(a)	((void)(a), NULL)
+#define pfil_head_unregister(p)	do { } while (0)
+#define pfil_mem_in(...)	0
+#define if_clone_advanced(...)	NULL
+#define if_clone_detach(c)	do { } while (0)
+#define if_setdname(i, n)	do { } while (0)
+#define resource_find_dev(...)	ENOENT
+#define resource_long_value(...) ENOENT
+#define bus_identify_children(d) do { } while (0)
+#define device_delete_children(d) fb_detach_children(d)
+#define pci_find_dbsf(d, b, s, f) ((fb_device_t)NULL)
+struct make_dev_args { void *mda_devsw, *mda_si_drv1; int mda_uid, mda_gid, mda_mode, mda_flags; };
+#define make_dev_args_init(a)	memset(a, 0, sizeof(*(a)))
+#define make_dev_s(a, d, ...)	(*(d) = NULL, 0)
+#define SYSCTL_COUNTER_U64(...)	struct fb_nothing
+#define sysctl_remove_oid(...)	0
+#define sbuf_new(...)		((struct sbuf *)NULL)
+#define sbuf_new_auto()		((struct sbuf *)NULL)
+#define sbuf_data(s)		""
+#define sbuf_trim(s)		0
+#define sbuf_len(s)		0
+struct bpf_insn { uint16_t code; uint8_t jt, jf; uint32_t k; };
+struct bpf_program { u_int bf_len; struct bpf_insn *bf_insns; };
+enum cpu_sets { INTR_CPUS };
+struct fb_nothing_tag { int none; };
+#define T4_ATTACH_CHILD(d)	0
+#define T4_DETACH_CHILD(d)	0
+#define bpf_validate(p, n)	0
+#define callout_reset_sbt_curcpu(c, s, p, f, a, g) callout_reset_sbt(c, s, p, f, a, g)
+#define C_DIRECT_EXEC		0
+#if defined(__amd64__)
+#define cpu_clflush_line_size	64
+#define get_cyclecount()	freetnu_uptime_us()
+#define CPU_VENDOR_INTEL	0x756e6547
+#define cpu_vendor_id		fb_cpu_vendor()
+static __inline uint32_t fb_cpu_vendor(void) { uint32_t a = 0, b, c = 0, d; __asm__("cpuid" : "+a" (a), "=b" (b), "+c" (c), "=d" (d)); return (b); }
+#else
+#define get_cyclecount()	freetnu_uptime_us()
+#endif
 
 #endif

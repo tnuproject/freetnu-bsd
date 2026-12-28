@@ -5,6 +5,7 @@
  */
 #define FB_CORE
 #include "../include/fb.h"
+#include <dev/pci/ppbreg.h>
 #include <freetnu.h>
 
 void *
@@ -274,6 +275,52 @@ fb_pci_where(fb_device_t d, int what)
 
 	pci_decompose_tag(PC(d), TAG(d), &b, &s, &f);
 	return (what == 0 ? b : what == 1 ? s : f);
+}
+
+/*
+ * Clears bits of a register of the PCI Express capability of the port of the
+ * processor that the card hangs on, below whatever bridges. Returns what is
+ * there then, -1 if there is no such port to be found.
+ */
+int
+fb_pci_root_clear(fb_device_t d, int reg, int bits)
+{
+	pci_chipset_tag_t pc = PC(d);
+	int bus = fb_pci_where(d, 0), steps, b, s, f, cap;
+	pcitag_t t;
+	pcireg_t v;
+
+	for (steps = 0; steps < 8; steps++) {
+		for (b = bus; b >= 0; b--)
+			for (s = 0; s < 32; s++)
+				for (f = 0; f < 8; f++) {
+					t = pci_make_tag(pc, b, s, f);
+					v = pci_conf_read(pc, t, PCI_ID_REG);
+					if (PCI_VENDOR(v) == 0xffff || PCI_VENDOR(v) == 0) {
+						if (f == 0)
+							break;
+						continue;
+					}
+					v = pci_conf_read(pc, t, PCI_BHLC_REG);
+					if (PCI_HDRTYPE_TYPE(v) == 1 && (pci_conf_read(pc, t, PPB_REG_BUSINFO) >> 8 & 0xff) == bus)
+						goto found;
+					if (f == 0 && !PCI_HDRTYPE_MULTIFN(v))
+						break;
+				}
+		return (-1);
+found:
+		if (pci_get_capability(pc, t, PCI_CAP_PCIEXPRESS, &cap, &v) && (v >> 20 & 0xf) == 4) {
+			v = pci_conf_read(pc, t, cap + (reg & ~3));
+			/* (the other half of these is a status, whose bits go when written as ones) */
+			v = (v & ~(bits << (reg & 3) * 8)) & ((reg & 2) ? 0xffff0000 : 0x0000ffff);
+			pci_conf_write(pc, t, cap + (reg & ~3), v);
+			return (pci_conf_read(pc, t, cap + (reg & ~3)) >> (reg & 3) * 8 & 0xffff);
+		}
+		if (b == bus)
+			return (-1);
+		bus = b;
+	}
+	return (-1);
 }
 
 /* Its registers from 0x04 to 0x3c, and what of PCI Express is ours to set. */
