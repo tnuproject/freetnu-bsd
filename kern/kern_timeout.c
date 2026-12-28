@@ -698,7 +698,8 @@ timeout_run(struct timeout_ctx *tctx, struct timeout *to)
 	kcov_remote_enter(KCOV_REMOTE_COMMON, kcov_process);
 #endif
 #ifdef __FreeTNU__
-	freetnu_guard(fn, arg, "timeout");
+	if (!freetnu_config_gone(fn))
+		freetnu_guard(fn, arg, "timeout");
 #else
 	fn(arg);
 #endif
