@@ -446,7 +446,8 @@ taskq_thread(void *xtq)
 		kcov_remote_enter(KCOV_REMOTE_COMMON, work.t_process);
 #endif
 #ifdef __FreeTNU__
-		freetnu_guard(work.t_func, work.t_arg, tq->tq_name);
+		if (!freetnu_config_gone(work.t_func))
+			freetnu_guard(work.t_func, work.t_arg, tq->tq_name);
 #else
 		(*work.t_func)(work.t_arg);
 #endif

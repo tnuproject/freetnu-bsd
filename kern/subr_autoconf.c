@@ -188,8 +188,32 @@ freetnu_config_image(struct freetnu_cfimage *im)
 }
 
 /*
- * The image at lo to hi has been given up: it is offered no more devices, and
- * those it had begun with are not asked to sleep or to go.
+ * The images that were given up. Their memory stays; more of them than there
+ * are display drivers and wireless cards do not come together.
+ */
+static struct { u_long lo, hi; } freetnu_gone[32];
+static int freetnu_ngone;
+
+/*
+ * Is this a function of one of them? Its timeouts and tasks are still in the
+ * queues, and its device may have another driver by now.
+ */
+int
+freetnu_config_gone(void (*fn)(void *))
+{
+	int i;
+
+	for (i = 0; i < freetnu_ngone; i++)
+		if ((u_long)fn >= freetnu_gone[i].lo &&
+		    (u_long)fn < freetnu_gone[i].hi)
+			return (1);
+	return (0);
+}
+
+/*
+ * The image at lo to hi has been given up: it is offered no more devices,
+ * those it had begun with are not asked to sleep or to go, and nothing calls
+ * it any more. (Under the kernel lock.)
  */
 void
 freetnu_config_forget(u_long lo, u_long hi)
@@ -197,6 +221,11 @@ freetnu_config_forget(u_long lo, u_long hi)
 	struct freetnu_cfimage **p = &freetnu_cfimages;
 	struct device *dev, *next;
 
+	if (freetnu_ngone < nitems(freetnu_gone)) {
+		freetnu_gone[freetnu_ngone].lo = lo;
+		freetnu_gone[freetnu_ngone].hi = hi;
+		freetnu_ngone++;
+	}
 	while (*p != NULL)
 		if ((u_long)*p >= lo && (u_long)*p < hi)
 			*p = (*p)->next;

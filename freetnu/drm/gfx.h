@@ -64,6 +64,22 @@ struct freetnu_connector {
 void	freetnu_gfx_connectors(const struct freetnu_connector *, size_t);
 void	freetnu_gfx_framebuffer(uint64_t va, int w, int h, int stride,
 	    int depth);
+/*
+ * After that, for a display that has to be told what changed: `flush' gets
+ * the lines that were drawn on (first, after the last) and says whether to
+ * ask again later (not 0).
+ */
+void	freetnu_gfx_flusher(int (*flush)(int y0, int y1));
+/*
+ * The program that makes the request, as a number no other program gets; 0 in
+ * a thread of the kernel. Pages of a buffer count for the program that made
+ * it, wherever they are mapped: charge() is told how many came or went, and
+ * answers 0 when it is too much for one program.
+ */
+uint64_t freetnu_gfx_program(void);
+int	freetnu_gfx_charge(uint64_t program, int64_t pages);
+/* kernel/src/drivers/virtio/gpu.rs lets go of the device */
+void	freetnu_gfx_virtio(int bus, int dev, int func);
 void	freetnu_gpu_bound(int bus, int dev, int func, const char *driver);
 void	freetnu_gpu_unbound(int bus, int dev, int func);
 
