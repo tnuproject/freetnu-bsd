@@ -3169,6 +3169,9 @@ pci_resize_resource(struct pci_dev *pdev, int bar, int nsize, int skip_bars)
 	reg |= (nsize << RBCTRL_BARSIZE_SHIFT) & RBCTRL_BARSIZE_MASK;
 
 	pci_conf_write(pdev->pc, pdev->tag, offset + RBCTRL0, reg);
+#ifdef __FreeTNU__
+	pdev->measured = false;
+#endif
 
 	return 0;
 }
