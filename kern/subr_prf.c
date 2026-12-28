@@ -865,6 +865,9 @@ reswitch:	switch (ch) {
 				flags |= LONGINT;
 			}
 			goto rflag;
+#ifdef __FreeTNU__
+		case 'j':	/* (drivers from FreeBSD) */
+#endif
 		case 'q':
 			flags |= QUADINT;
 			goto rflag;

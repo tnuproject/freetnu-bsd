@@ -1,0 +1,10 @@
+FreeBSD releng/15.0, commit 2b7df8c16dc77a6774a4d309477b1238fe725d93 (https://github.com/freebsd/freebsd-src)
+
+dev/bxe dev/cxgb dev/ena dev/gve dev/liquidio dev/mana dev/qlnxe dev/qlxgb dev/qlxgbe dev/sfxge
+    sys/dev/... (qlnxe: sys/dev/qlnx/qlnxe), without netmap; changes are inside #ifdef __FreeTNU__
+dev/ena-com
+    sys/contrib/ena-com
+include/pcireg.h
+    sys/dev/pci/pcireg.h
+core/, include/ (the rest)
+    FreeTNU's: FreeBSD's kernel interfaces on top of OpenBSD's

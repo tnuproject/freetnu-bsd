@@ -123,9 +123,24 @@ struct pkthdr_pf {
 
 /* record/packet header in first mbuf of chain; valid if M_PKTHDR set */
 struct	pkthdr {
+#ifdef __FreeTNU__
+	/* (the same places, under the names that drivers from FreeBSD use) */
+	union {
 	void			*ph_cookie;	/* additional data */
+	union { uint8_t eight[8]; uint16_t sixteen[4]; uint32_t thirtytwo[2]; uint64_t sixtyfour[1]; } PH_loc;
+	};
+#else
+	void			*ph_cookie;	/* additional data */
+#endif
 	SLIST_HEAD(, m_tag)	 ph_tags;	/* list of packet tags */
+#ifdef __FreeTNU__
+	union {
 	int64_t			 ph_timestamp;	/* packet timestamp */
+	struct { uint8_t l2hlen, l3hlen, l4hlen, l5hlen; };
+	};
+#else
+	int64_t			 ph_timestamp;	/* packet timestamp */
+#endif
 	int			 len;		/* total packet length */
 	u_int			 ph_rtableid;	/* routing table id */
 	u_int			 ph_ifidx;	/* rcv interface index */
