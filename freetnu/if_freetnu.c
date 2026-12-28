@@ -57,6 +57,8 @@ void	freetnu_net_detach(uint32_t);
 void	freetnu_net_lladdr(uint32_t, const uint8_t *);
 void	freetnu_net_input(uint32_t, const void *, size_t);
 void	freetnu_net_poll(void);
+void	freetnu_net_modem_addr(uint32_t, int, const uint8_t *, uint32_t);
+void	freetnu_net_mtu(uint32_t, uint32_t);
 
 /* Called from Rust. */
 int	freetnu_if_transmit(struct freetnu_if *, const void *, size_t);
@@ -66,6 +68,15 @@ void	freetnu_if_counters(struct freetnu_if *, uint64_t *);
 int	freetnu_if_describe(struct freetnu_if *, char *, size_t);
 int	freetnu_if_location(struct freetnu_if *);
 struct freetnu_if *freetnu_if_next(struct freetnu_if *);
+int	freetnu_modem_status(struct freetnu_if *, char *, size_t);
+int	freetnu_modem_set(struct freetnu_if *, const char *, const char *);
+
+/* dev/usb/if_umb.c */
+void	freetnu_modem_ifattach(struct ifnet *);
+void	freetnu_modem_addr(struct ifnet *, int, const void *, u_int,
+	    const void *);
+int	freetnu_umb_status(struct ifnet *, char *, size_t);
+int	freetnu_umb_set(struct ifnet *, const char *, const char *);
 
 static void	freetnu_if_task(void *);
 static void	freetnu_if_retry(void *);
@@ -153,14 +164,16 @@ freetnu_if_transmit(struct freetnu_if *fi, const void *frame, size_t len)
 	}
 	memcpy(mtod(m, void *), frame, len);
 	m->m_len = m->m_pkthdr.len = len;
+	if (fi->fi_modem)
+		m->m_pkthdr.ph_family = (*(const uint8_t *)frame >> 4) == 6 ?
+		    AF_INET6 : AF_INET;
 
 	return (if_enqueue(ifp, m));
 }
 
-void
-freetnu_ether_ifattach(struct ifnet *ifp)
+static struct freetnu_if *
+freetnu_if_new(struct ifnet *ifp)
 {
-	struct arpcom *ac = (struct arpcom *)ifp;
 	struct freetnu_if *fi;
 
 	fi = freetnu_if_find(ifp);
@@ -178,7 +191,6 @@ freetnu_ether_ifattach(struct ifnet *ifp)
 	fi->fi_dead = 0;
 	fi->fi_allmulti = 0;
 	fi->fi_link = ifp->if_link_state;
-	fi->fi_wlan = freetnu_wlan_is(ifp);
 
 	ifp->if_input = freetnu_ether_input;
 	/*
@@ -187,9 +199,60 @@ freetnu_ether_ifattach(struct ifnet *ifp)
 	 * sends one frame at a time and waits for the answer.
 	 */
 	ifp->if_txmit = 1;
+	return (fi);
+}
 
+void
+freetnu_ether_ifattach(struct ifnet *ifp)
+{
+	struct arpcom *ac = (struct arpcom *)ifp;
+	struct freetnu_if *fi = freetnu_if_new(ifp);
+
+	fi->fi_wlan = freetnu_wlan_is(ifp);
 	fi->fi_index = freetnu_net_attach(fi, ifp->if_xname, ac->ac_enaddr,
 	    ifp->if_mtu, fi->fi_wlan);
+}
+
+/*
+ * A modem of the mobile network, umb(4): packets as they are, addresses
+ * from the network's operator. It stays down until somebody asks for a
+ * connection, which may cost money.
+ */
+void
+freetnu_modem_ifattach(struct ifnet *ifp)
+{
+	static const uint8_t none[ETHER_ADDR_LEN];
+	struct freetnu_if *fi = freetnu_if_new(ifp);
+
+	fi->fi_modem = 1;
+	fi->fi_allmulti = 1;	/* there are no groups */
+	fi->fi_index = freetnu_net_attach(fi, ifp->if_xname, none,
+	    ifp->if_mtu, 2);
+}
+
+/* An address from the operator; AF_UNSPEC: it is no longer ours. */
+void
+freetnu_modem_addr(struct ifnet *ifp, int af, const void *addr, u_int prefix,
+    const void *gateway)
+{
+	struct freetnu_if *fi = freetnu_if_find(ifp);
+
+	if (fi != NULL && !fi->fi_dead)
+		freetnu_net_modem_addr(fi->fi_index, af == AF_INET ? 4 :
+		    af == AF_INET6 ? 6 : 0, addr, prefix);
+}
+
+/* /proc/net/wwan and what is written for it (Rust). */
+int
+freetnu_modem_status(struct freetnu_if *fi, char *buf, size_t len)
+{
+	return (fi->fi_dead ? 0 : freetnu_umb_status(fi->fi_ifp, buf, len));
+}
+
+int
+freetnu_modem_set(struct freetnu_if *fi, const char *key, const char *value)
+{
+	return (fi->fi_dead ? ENXIO : freetnu_umb_set(fi->fi_ifp, key, value));
 }
 
 void
@@ -487,7 +550,15 @@ freetnu_if_task(void *arg)
 		flags |= IFF_UP;
 	if (fi->fi_want_promisc)
 		flags |= IFF_PROMISC;
-	if (flags != ifp->if_flags ||
+	if (fi->fi_modem) {
+		/* it runs when it is connected, a good while later */
+		if (flags != ifp->if_flags) {
+			ifr.ifr_flags = flags;
+			(void)ifioctl(NULL, SIOCSIFFLAGS, (caddr_t)&ifr,
+			    curproc);
+		}
+		freetnu_net_mtu(fi->fi_index, ifp->if_mtu);
+	} else if (flags != ifp->if_flags ||
 	    (want_up && !ISSET(ifp->if_flags, IFF_RUNNING))) {
 		ifr.ifr_flags = flags;
 		error = ifioctl(NULL, SIOCSIFFLAGS, (caddr_t)&ifr, curproc);

@@ -336,6 +336,16 @@ freetnu_usb_abort_status(struct usbd_xfer *xfer, usbd_status status)
 static void
 freetnu_usb_abort(struct usbd_xfer *xfer)
 {
+	/*
+	 * The repeated one of an interrupt pipe stays in the queue when it
+	 * cannot be started again (the device is gone): the controller does
+	 * not have it, and usbd_abort_pipe() goes on until the queue is empty.
+	 */
+	if (xfer->status != USBD_NOT_STARTED &&
+	    xfer->status != USBD_IN_PROGRESS) {
+		freetnu_usb_finish(xfer, USBD_CANCELLED);
+		return;
+	}
 	freetnu_usb_abort_status(xfer, USBD_CANCELLED);
 }
 

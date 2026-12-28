@@ -25,6 +25,8 @@ struct freetnu_if {
 	uint64_t		 fi_media;	/* active media word, 0 unknown */
 	int			 fi_error;	/* of the last attempt to go up */
 
+	int			 fi_modem;	/* umb(4): IP packets, no Ethernet */
+
 	/* wireless (if_wlan.c) */
 	int			 fi_wlan;	/* it is a wireless one */
 	int			 fi_wlan_changed; /* another network or key */

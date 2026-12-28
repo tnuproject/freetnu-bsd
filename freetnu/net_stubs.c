@@ -75,6 +75,19 @@ tcp_input_mlist(struct mbuf_list *ml, int af)
 		freetnu_if_input_done();
 }
 
+/* ---- the Rust stack writes addresses ---- */
+
+void	freetnu_net_ntop(int, const uint8_t *, char *, size_t);
+
+const char *
+inet_ntop(int af, const void *src, char *dst, socklen_t size)
+{
+	if (size == 0 || (af != AF_INET && af != AF_INET6))
+		return (NULL);
+	freetnu_net_ntop(af == AF_INET6, src, dst, size);
+	return (dst);
+}
+
 /* ---- things that do not exist here ---- */
 
 int

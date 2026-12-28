@@ -609,6 +609,8 @@ dev/usb/if_uathvar.h
 dev/usb/if_udav.c
 dev/usb/if_udavreg.h
 dev/usb/if_ugl.c
+dev/usb/if_umb.c
+dev/usb/if_umb.h
 dev/usb/if_uncm.c
 dev/usb/if_upgt.c
 dev/usb/if_upgtvar.h
@@ -625,6 +627,7 @@ dev/usb/if_wi_usb.c
 dev/usb/if_wi_usb.h
 dev/usb/if_zyd.c
 dev/usb/if_zydreg.h
+dev/usb/mbim.h
 dev/usb/moscom.c
 dev/usb/uark.c
 dev/usb/ubsa.c

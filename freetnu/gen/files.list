@@ -304,6 +304,7 @@ dev/usb/if_urtw.c
 dev/usb/if_urtwn.c
 dev/usb/if_rsu.c
 dev/usb/if_otus.c
+dev/usb/if_umb.c
 dev/usb/if_uath.c
 dev/usb/if_athn_usb.c
 dev/usb/if_bwfm_usb.c
