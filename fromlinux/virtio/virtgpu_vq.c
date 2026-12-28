@@ -1537,8 +1537,8 @@ void virtio_gpu_cmd_ask(struct virtio_gpu_device *vgdev)
 	virtio_gpu_queue_ctrl_buffer(vgdev, vbuf);
 	virtio_gpu_notify(vgdev);
 }
-#endif
 
+#endif
 int virtio_gpu_cmd_get_edids(struct virtio_gpu_device *vgdev)
 {
 	struct virtio_gpu_cmd_get_edid *cmd_p;

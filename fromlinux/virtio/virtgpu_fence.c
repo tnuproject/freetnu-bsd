@@ -66,8 +66,8 @@ static void virtio_gpu_fence_release(struct dma_fence *f)
 				     fence->acct, fence->bytes);
 	dma_fence_free(f);
 }
-#endif
 
+#endif
 static const struct dma_fence_ops virtio_gpu_fence_ops = {
 	.get_driver_name     = virtio_gpu_get_driver_name,
 	.get_timeline_name   = virtio_gpu_get_timeline_name,
