@@ -67,6 +67,16 @@ describe(struct pci_dev *p, pcitag_t tag)
 	p->class = class >> 8;
 }
 
+/* (what pcim_iomap() has mapped goes with the driver) */
+static void
+bars_off(struct pci_dev *p)
+{
+	int b;
+
+	for (b = 0; b < 6; b++)
+		pci_iounmap(p, p->bar[b].va);
+}
+
 static void
 lxp_attach(struct device *parent, struct device *self, void *aux)
 {
@@ -106,6 +116,8 @@ lxp_attach(struct device *parent, struct device *self, void *aux)
 	if (error != 0) {
 		printf("%s: the driver could not start it (error %d)\n", self->dv_xname, error);
 		lx_devm_release(self);
+		bars_off(p);
+		pci_disable_msix(p);
 		lx_irq_done(p->irq);
 		cards[i] = NULL;
 		p->driver = NULL;
@@ -122,6 +134,8 @@ lxp_detach(struct device *self, int flags)
 		return (0);
 	p->driver->remove(p);
 	lx_devm_release(self);
+	bars_off(p);
+	pci_disable_msix(p);
 	lx_irq_done(p->irq);
 	for (i = 0; i < LX_CARDS; i++)
 		if (cards[i] == p)
@@ -184,6 +198,35 @@ lx_pci_start(void)
 	im.parent = "pci";
 	freetnu_config_image(&im);
 	return (freetnu_pci_probe_class(PCI_CLASS_NETWORK));
+}
+
+/*
+ * A driver that has lost its card (Linux: device_reprobe(), or removing it
+ * and looking for new ones) gets it once more from the beginning. Called
+ * from a work of the driver, which must not be waited for by its remove().
+ */
+int lx_starts_anew;
+
+int
+lx_pci_again(struct device *d)
+{
+	int i, e;
+
+	for (i = 0; i < LX_CARDS && (cards[i] == NULL || &cards[i]->dev != d); i++)
+		;
+	if (i == LX_CARDS)
+		return (-ENODEV);
+	lx_starts_anew = 1;
+	e = config_detach(d, DETACH_FORCE);
+	lx_starts_anew = 0;
+	if (e != 0)
+		return (-EBUSY);
+	/* (`d' is gone: nothing may be said about it by who called) */
+	if (freetnu_pci_probe_class(PCI_CLASS_NETWORK) <= 0) {
+		printf("%s: the card does not come back\n", lx_family);
+		lxn_park_end();
+	}
+	return (0);
 }
 
 /* ---- what drivers ask of the bus ---- */
@@ -353,7 +396,7 @@ pci_alloc_irq_vectors(struct pci_dev *p, unsigned int least, unsigned int most, 
 
 	if (least > 1)
 		return (-ENOSPC);
-	p->msi_enabled = p->msix_enabled = 0;
+	p->msi_enabled = 0;
 	if ((kinds & PCI_IRQ_MSI) && !freetnu_option("wlannomsi") && pci_intr_map_msi(&p->pa, &ih) == 0)
 		p->msi_enabled = 1;
 	else if (!(kinds & PCI_IRQ_INTX) || pci_intr_map(&p->pa, &ih) != 0)
@@ -364,32 +407,84 @@ pci_alloc_irq_vectors(struct pci_dev *p, unsigned int least, unsigned int most, 
 void
 pci_free_irq_vectors(struct pci_dev *p)
 {
-	p->msi_enabled = p->msix_enabled = 0;
+	p->msi_enabled = 0;
+}
+
+/* As many as there are, at least `least': each has a number of its own. */
+int
+pci_enable_msix_range(struct pci_dev *p, struct msix_entry *e, int least, int most)
+{
+	pci_intr_handle_t ih;
+	int n, irq;
+
+	if (freetnu_option("wlannomsi") || p->msix_enabled != 0 || p->msi_enabled)
+		return (-EINVAL);
+	for (n = 0; n < min(most, LX_VECTORS) && pci_intr_map_msix(&p->pa, e[n].entry, &ih) == 0; n++) {
+		if ((irq = lx_irq_number()) == 0)
+			break;
+		p->vec[n].irq = e[n].vector = irq;
+		p->vec[n].entry = e[n].entry;
+	}
+	p->msix_enabled = n;
+	if (n < least || n == 0) {
+		pci_disable_msix(p);
+		return (-ENOSPC);
+	}
+	return (n);
+}
+
+void
+pci_disable_msix(struct pci_dev *p)
+{
+	int i;
+
+	for (i = 0; i < p->msix_enabled; i++)
+		lx_irq_done(p->vec[i].irq);
+	p->msix_enabled = 0;
 }
 
 struct irq_of { struct pci_dev *p; void *ih; };
 
+/* The card of an interrupt, and its MSI-X entry or -1. */
+static struct pci_dev *
+card_of(unsigned int irq, int *entry)
+{
+	int i, n;
+
+	*entry = -1;
+	for (i = 0; i < LX_CARDS; i++) {
+		if (cards[i] == NULL)
+			continue;
+		if (cards[i]->irq == irq)
+			return (cards[i]);
+		for (n = 0; n < cards[i]->msix_enabled; n++)
+			if (cards[i]->vec[n].irq == irq) {
+				*entry = cards[i]->vec[n].entry;
+				return (cards[i]);
+			}
+	}
+	return (NULL);
+}
+
 void *
 lx_pci_irq(unsigned int irq, int (*f)(void *), void *arg)
 {
-	struct pci_dev *p = NULL;
-	struct irq_of *o;
 	pci_intr_handle_t ih;
-	int i;
+	struct irq_of *o;
+	int entry, bad;
+	struct pci_dev *p = card_of(irq, &entry);
 
-	for (i = 0; i < LX_CARDS; i++)
-		if (cards[i] != NULL && cards[i]->irq == irq)
-			p = cards[i];
 	if (p == NULL || (o = kzalloc(sizeof(*o), GFP_KERNEL)) == NULL)
 		return (NULL);
 	o->p = p;
-	if ((p->msi_enabled ? pci_intr_map_msi(&p->pa, &ih) : pci_intr_map(&p->pa, &ih)) != 0 ||
-	    (o->ih = pci_intr_establish(PC(p), ih, IPL_NET, f, arg, pci_name(p))) == NULL) {
+	bad = entry >= 0 ? pci_intr_map_msix(&p->pa, entry, &ih) : p->msi_enabled ? pci_intr_map_msi(&p->pa, &ih) : pci_intr_map(&p->pa, &ih);
+	if (bad || (o->ih = pci_intr_establish(PC(p), ih, IPL_NET, f, arg, pci_name(p))) == NULL) {
 		printf("%s: no interrupt\n", pci_name(p));
 		kfree(o);
 		return (NULL);
 	}
-	printf("%s: %s\n", pci_name(p), pci_intr_string(PC(p), ih));
+	if (entry <= 0)
+		printf("%s: %s\n", pci_name(p), pci_intr_string(PC(p), ih));
 	return (o);
 }
 
@@ -400,6 +495,59 @@ lx_pci_irq_off(void *c)
 
 	pci_intr_disestablish(PC(o->p), o->ih);
 	kfree(o);
+}
+
+/*
+ * A reset of this function of the card and of no other. What the bus and we
+ * have written into its configuration is put back afterwards.
+ */
+int
+pci_reset_function(struct pci_dev *p)
+{
+	static const int regs[] = { 0x3c, 0x30, 0x24, 0x20, 0x1c, 0x18, 0x14, 0x10, 0x0c };
+	int pcie = pci_find_capability(p, PCI_CAP_PCIEXPRESS), msi = pci_find_capability(p, PCI_CAP_MSI), msix = pci_find_capability(p, PCI_CAP_MSIX), i;
+	u32 was[nitems(regs)], cmd, dev, link, dev2, m[4], x, v;
+
+	if (pcie == 0 || pcie_capability_read_dword(p, PCI_EXP_DEVCAP, &v) != 0 || !(v & PCI_EXP_DEVCAP_FLR))
+		return (-ENOTTY);
+	pci_read_config_dword(p, PCI_COMMAND_STATUS_REG, &cmd);
+	pci_write_config_dword(p, PCI_COMMAND_STATUS_REG, (cmd & 0xffff & ~(PCI_COMMAND_MASTER_ENABLE | PCI_COMMAND_MEM_ENABLE)) | PCI_COMMAND_INTERRUPT_DISABLE);
+	for (i = 0; i < nitems(regs); i++)
+		pci_read_config_dword(p, regs[i], &was[i]);
+	pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL, &dev);
+	pci_read_config_dword(p, pcie + PCI_EXP_LNKCTL, &link);
+	pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL2, &dev2);
+	for (i = 0; msi != 0 && i < 4; i++)
+		pci_read_config_dword(p, msi + i * 4, &m[i]);
+	if (msix != 0)
+		pci_read_config_dword(p, msix, &x);
+	/* what it has asked of the memory comes first */
+	for (i = 0, v = dev; i < 100 && (v & PCI_EXP_DEVSTA_TRPND << 16); i++) {
+		lx_usleep(1000);
+		pci_read_config_dword(p, pcie + PCI_EXP_DEVCTL, &v);
+	}
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL, (dev & 0xffff) | PCI_EXP_DEVCTL_BCR_FLR);
+	for (i = 0; i < 20; i++) {
+		lx_usleep(100000);
+		pci_read_config_dword(p, PCI_ID_REG, &v);
+		if (v != 0xffffffff && (v & 0xffff) != 0x0001)
+			break;
+	}
+	if (i == 20) {
+		printf("%s: it does not come back from a reset\n", pci_name(p));
+		return (-ENODEV);
+	}
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL, dev & 0xffff);
+	pci_write_config_dword(p, pcie + PCI_EXP_LNKCTL, link & 0xffff);
+	pci_write_config_dword(p, pcie + PCI_EXP_DEVCTL2, dev2 & 0xffff);
+	for (i = 0; i < nitems(regs); i++)
+		pci_write_config_dword(p, regs[i], was[i]);
+	for (i = 3; msi != 0 && i >= 0; i--)
+		pci_write_config_dword(p, msi + i * 4, m[i]);
+	if (msix != 0)
+		pci_write_config_dword(p, msix, x);
+	pci_write_config_dword(p, PCI_COMMAND_STATUS_REG, cmd & 0xffff);
+	return (0);
 }
 
 void

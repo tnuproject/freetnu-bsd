@@ -25,6 +25,7 @@
 #define NKEYS		5	/* the pairwise one and four of the group */
 #define SCAN_ACTIVE	50	/* ms */
 #define SCAN_PASSIVE	120
+#define SCAN_HOME	110		/* with the access point in between: one of its beacons */
 
 struct mtxq {
 	struct list_head	 link;		/* in m->ready[ac] */
@@ -54,6 +55,8 @@ struct lxm {
 	int			 on_channel;
 	int			 started, dead;
 	int			 restarting;	/* the firmware is new and does not know the access point yet: no data for it */
+	uint16_t		 rx_blocks;	/* by tid: agreements in which frames come */
+	int			 prepared;	/* the driver stays on the channel for this kind of frame */
 	unsigned int		 filter;
 
 	struct ieee80211_scan_request *scan;	/* the one in progress */
@@ -63,6 +66,8 @@ struct lxm {
 	uint16_t		 scan_freq[64];
 	int			 scan_nfreq, scan_next, scan_nssid;
 	int			 scanning, scan_stop;
+	int			 scans_here;	/* not by the card itself, or not always */
+	int			 away;		/* on another channel, for a scan: what is to be sent waits */
 	struct work_struct	 scan_work;
 
 	struct {
@@ -78,6 +83,8 @@ struct lxm {
 	int			 full;
 	int			 wants_ba;	/* the driver leaves asking for agreements to us */
 	struct work_struct	 run_queues;
+	struct sk_buff_head	 came;		/* ieee80211_rx_irqsafe() */
+	struct tasklet_struct	 take;
 
 	struct list_head	 works;		/* wiphy_work */
 	struct work_struct	 works_run;
@@ -108,6 +115,7 @@ static void scan_run(struct work_struct *);
 static void again_run(struct work_struct *);
 static void rfkill_run(struct work_struct *);
 static void queues_run(struct work_struct *);
+static void came_run(struct tasklet_struct *);
 
 struct ieee80211_hw *
 linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
@@ -119,6 +127,7 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	if (m == NULL)
 		return (NULL);
 	m->ops = ops;
+	m->prepared = -1;
 	m->hw.priv = (char *)m + roundup2(sizeof(*m), CACHE_LINE_SIZE);
 	m->hw.wiphy = &m->wiphy;
 	m->hw.queues = 1;
@@ -131,6 +140,8 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	m->wiphy.rts_threshold = m->wiphy.frag_threshold = (uint32_t)-1;
 	m->wiphy.retry_short = 7;
 	m->wiphy.retry_long = 4;
+	m->hw.conf.short_frame_max_tx_count = m->wiphy.retry_short;
+	m->hw.conf.long_frame_max_tx_count = m->wiphy.retry_long;
 	INIT_LIST_HEAD(&m->wiphy.wdev_list);
 	INIT_LIST_HEAD(&m->works);
 	INIT_WORK(&m->works_run, works_run);
@@ -138,6 +149,8 @@ linuxkpi_ieee80211_alloc_hw(size_t priv, const struct ieee80211_ops *ops)
 	INIT_WORK(&m->again, again_run);
 	INIT_DELAYED_WORK(&m->rfkill, rfkill_run);
 	INIT_WORK(&m->run_queues, queues_run);
+	skb_queue_head_init(&m->came);
+	tasklet_setup(&m->take, came_run);
 	for (i = 0; i < IEEE80211_NUM_ACS; i++)
 		INIT_LIST_HEAD(&m->ready[i]);
 	m->wq = alloc_ordered_workqueue("lxmac", 0);
@@ -162,6 +175,8 @@ linuxkpi_ieee80211_iffree(struct ieee80211_hw *hw)
 	m->rfkill_poll = 0;
 	cancel_delayed_work_sync(&m->rfkill);
 	cancel_work_sync(&m->run_queues);
+	tasklet_kill(&m->take);
+	skb_queue_purge(&m->came);
 	destroy_workqueue(m->wq);
 	m->wq = NULL;
 }
@@ -596,10 +611,18 @@ static void
 set_filter(struct lxm *m, unsigned int f)
 {
 	unsigned int all = f;
+	struct netdev_hw_addr_list l;
+	u64 groups = 0;
 
 	if (m->ops->configure_filter == NULL)
 		return;
-	m->ops->configure_filter(&m->hw, m->filter ^ f, &all, 0);
+	if (m->ops->prepare_multicast != NULL) {
+		/* more groups than any card can tell apart: it takes them all */
+		INIT_LIST_HEAD(&l.list);
+		l.count = INT_MAX;
+		groups = m->ops->prepare_multicast(&m->hw, &l);
+	}
+	m->ops->configure_filter(&m->hw, m->filter ^ f, &all, groups);
 	m->filter = all;
 }
 
@@ -669,12 +692,14 @@ txq_empty(struct lxm *m, struct ieee80211_txq *t)
 static void
 room_again(struct lxm *m)
 {
-	if (m->full && m->waiting < ROOM_AGAIN && !m->dead) {
+	if (m->full && m->waiting < ROOM_AGAIN && !m->dead && !m->away) {
 		m->full = 0;
 		if (m->net != NULL)
 			lxn_room(m->net);
 	}
 }
+
+static int blocked(struct lxm *m, int q) { return (m->away || (m->stopped & (1UL << q))); }
 
 struct sk_buff *
 linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
@@ -684,13 +709,15 @@ linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
 	struct ieee80211_tx_info *info;
 	struct sk_buff *s;
 
-	if (q->held || m->restarting || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
+	if (q->held || m->restarting || blocked(m, t->vif->hw_queue[t->ac]))
 		return (NULL);
 	if ((s = __skb_dequeue(&q->q)) == NULL)
 		return (NULL);
 	m->waiting--;
 	info = IEEE80211_SKB_CB(s);
-	if (q->ampdu && !(info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO))
+	/* (net80211 numbers what it made before the agreement on its own, and not as QoS data: such a frame goes alone) */
+	if (q->ampdu && ieee80211_is_data_qos(((struct ieee80211_hdr *)s->data)->frame_control) &&
+	    !(info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO))
 		info->flags |= IEEE80211_TX_CTL_AMPDU;
 	room_again(m);
 	return (s);
@@ -755,7 +782,10 @@ drv_tx(struct lxm *m, struct ieee80211_sta *sta, struct sk_buff *s)
 
 	memset(&c, 0, sizeof(c));
 	c.sta = sta;
+	/* (a reader, as in Linux: it does not sleep on the way) */
+	rcu_read_lock();
 	m->ops->tx(&m->hw, &c, s);
+	rcu_read_unlock();
 }
 
 /* For drivers without queues of their own: they give this as theirs. */
@@ -765,7 +795,7 @@ linuxkpi_ieee80211_handle_wake_tx_queue(struct ieee80211_hw *hw, struct ieee8021
 	struct lxm *m = hw_m(hw);
 	struct sk_buff *s;
 
-	while (!(m->stopped & (1UL << t->vif->hw_queue[t->ac])) &&
+	while (!blocked(m, t->vif->hw_queue[t->ac]) &&
 	    (s = linuxkpi_ieee80211_tx_dequeue(hw, t)) != NULL)
 		drv_tx(m, t->sta, s);
 }
@@ -778,11 +808,13 @@ wake(struct lxm *m, struct ieee80211_txq *t)
 	if (t == NULL)
 		return;
 	q = MTXQ(t);
-	if (q->held || skb_queue_empty(&q->q) || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
+	if (q->held || skb_queue_empty(&q->q) || blocked(m, t->vif->hw_queue[t->ac]))
 		return;
 	/* for those that ask with ieee80211_next_txq() */
 	linuxkpi_ieee80211_schedule_txq(&m->hw, t, false);
+	rcu_read_lock();
 	m->ops->wake_tx_queue(&m->hw, t);
+	rcu_read_unlock();
 }
 
 static void
@@ -797,6 +829,7 @@ queues_run(struct work_struct *w)
 }
 
 void linuxkpi_ieee80211_stop_queue(struct ieee80211_hw *hw, int q) { hw_m(hw)->stopped |= 1UL << q; }
+int linuxkpi_ieee80211_queue_stopped(struct ieee80211_hw *hw, int q) { return ((hw_m(hw)->stopped >> q) & 1); }
 void linuxkpi_ieee80211_stop_queues(struct ieee80211_hw *hw) { hw_m(hw)->stopped = ~0UL; }
 
 void
@@ -843,7 +876,7 @@ linuxkpi_ieee80211_tx_status_ext(struct ieee80211_hw *hw, struct ieee80211_tx_st
 int
 lxm_room(struct lxm *m)
 {
-	if (m->waiting >= ROOM_FULL) {
+	if (m->waiting >= ROOM_FULL || (m->away && m->ops->wake_tx_queue == NULL)) {
 		m->full = 1;
 		return (0);
 	}
@@ -969,7 +1002,7 @@ lxm_tx(struct lxm *m, struct lx_out *o, int flags, int keyid)
 		wake(m, t);
 		return;
 	}
-	if (m->stopped & (1UL << info->hw_queue)) {
+	if (blocked(m, info->hw_queue)) {
 		kfree_skb(s);		/* it will be asked for again */
 		return;
 	}
@@ -987,18 +1020,21 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 	struct lx_rx r;
 	uint8_t *data;
 	void *b;
-	int n, hl;
+	int n, hl, iv = 0, notes = 0;
 
-	/* What a driver puts before a frame for whoever listens to everything (mt76 for each one of Wi-Fi 6 and 7). */
-	hl = (st->flag & RX_FLAG_RADIOTAP_VHT ? sizeof(struct ieee80211_radiotap_vht) : 0) +
-	    (st->flag & RX_FLAG_RADIOTAP_HE ? sizeof(struct ieee80211_radiotap_he) : 0) +
-	    (st->flag & RX_FLAG_RADIOTAP_HE_MU ? sizeof(struct ieee80211_radiotap_he_mu) : 0) +
-	    (st->flag & RX_FLAG_RADIOTAP_LSIG ? sizeof(struct ieee80211_radiotap_lsig) : 0);
+	/* What a listener would like to know of the frame may lie before it. */
+	if (st->flag & RX_FLAG_RADIOTAP_VHT)
+		notes += sizeof(struct ieee80211_radiotap_vht);
+	if (st->flag & RX_FLAG_RADIOTAP_HE)
+		notes += sizeof(struct ieee80211_radiotap_he);
+	if (st->flag & RX_FLAG_RADIOTAP_HE_MU)
+		notes += sizeof(struct ieee80211_radiotap_he_mu);
+	if (st->flag & RX_FLAG_RADIOTAP_LSIG)
+		notes += sizeof(struct ieee80211_radiotap_lsig);
 	if (st->flag & RX_FLAG_RADIOTAP_TLV_AT_END)
-		hl = skb_mac_header(s) - s->data;
-	if (hl < 0 || hl > s->len || (hl != 0 && skb_pull(s, hl) == NULL))
+		notes = skb_mac_header(s) - s->data;
+	if (notes < 0 || notes > s->len || (notes > 0 && skb_pull(s, notes) == NULL))
 		goto done;
-	st->flag &= ~(RX_FLAG_RADIOTAP_VHT | RX_FLAG_RADIOTAP_HE | RX_FLAG_RADIOTAP_HE_MU | RX_FLAG_RADIOTAP_LSIG | RX_FLAG_RADIOTAP_TLV_AT_END);
 	n = s->len;
 	if (ieee80211_hw_check(hw, RX_INCLUDES_FCS))
 		n -= FCS_LEN;
@@ -1022,17 +1058,26 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 		/* (without its number it has not got its sum either) */
 		if (!(st->flag & (RX_FLAG_MIC_STRIPPED | RX_FLAG_IV_STRIPPED)))
 			n -= IEEE80211_CCMP_MIC_LEN;
-		if (st->flag & RX_FLAG_IV_STRIPPED)
+		/* A driver with several queues has compared the number itself, for
+		   each queue; here the frames of all of them come in any order. */
+		else if ((st->flag & (RX_FLAG_PN_VALIDATED | RX_FLAG_IV_STRIPPED)) == RX_FLAG_PN_VALIDATED)
+			iv = IEEE80211_CCMP_HDR_LEN;
+		if (iv != 0 || (st->flag & RX_FLAG_IV_STRIPPED))
 			h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_PROTECTED);
+		n -= iv;
 		if (n < hl)
 			goto done;
 	}
+	/* The driver has looked for frames that came twice. The pieces of an A-MSDU
+	   have the same number, and are none. */
+	if (st->flag & RX_FLAG_DUP_VALIDATED)
+		h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_RETRY);
 	if (ieee80211_is_data_present(h->frame_control) && !is_multicast_ether_addr(h->addr1))
 		m->last = *st;
 	b = lxn_rx_buffer(n, &data);
 	if (b == NULL)
 		goto done;
-	if (skb_copy_bits(s, 0, data, n) != 0) {
+	if (skb_copy_bits(s, 0, data, hl) != 0 || skb_copy_bits(s, hl + iv, data + hl, n - hl) != 0) {
 		/* (its length is wrong) */
 		r.decrypted = 0;
 		memset(data, 0, n);
@@ -1044,7 +1089,45 @@ done:
 	kfree_skb(s);
 }
 
+/*
+ * The driver calls this with its own lock held, which it takes again for a
+ * frame that is to be sent: what came is looked at when it has let go, or the
+ * answer to the first message of WPA's handshake finds the lock taken.
+ */
+void
+linuxkpi_ieee80211_rx_later(struct ieee80211_hw *hw, struct sk_buff *s)
+{
+	struct lxm *m = hw_m(hw);
+
+	skb_queue_tail(&m->came, s);
+	tasklet_schedule(&m->take);
+}
+
+static void
+came_run(struct tasklet_struct *t)
+{
+	struct lxm *m = container_of(t, struct lxm, take);
+	struct sk_buff *s;
+
+	while ((s = skb_dequeue(&m->came)) != NULL)
+		linuxkpi_ieee80211_rx(&m->hw, s, NULL, NULL, NULL);
+}
+
 /* ---- the station that is the access point ---- */
+
+static void
+sta_free(struct lxm *m, struct ieee80211_sta *sta)
+{
+	int i;
+
+	for (i = 0; i < TXQS; i++)
+		if (sta->txq[i] != NULL) {
+			txq_empty(m, sta->txq[i]);
+			kfree(MTXQ(sta->txq[i]));
+		}
+	kfree(MSTA(sta)->rate);
+	kfree(MSTA(sta));
+}
 
 static struct ieee80211_sta *
 sta_new(struct lxm *m, const struct lx_bss *b)
@@ -1067,26 +1150,15 @@ sta_new(struct lxm *m, const struct lx_bss *b)
 	sta->link[0] = &sta->deflink;
 	sta->max_amsdu_subframes = 0;
 	for (i = 0; i < n && m->ops->wake_tx_queue != NULL; i++) {
-		if ((q = kzalloc(txq_size(m), GFP_KERNEL)) == NULL)
-			break;
+		if ((q = kzalloc(txq_size(m), GFP_KERNEL)) == NULL) {
+			/* (drivers take it for granted that all are there) */
+			sta_free(m, sta);
+			return (NULL);
+		}
 		txq_init(m, q, sta, i);
 		sta->txq[i] = &q->txq;
 	}
 	return (sta);
-}
-
-static void
-sta_free(struct lxm *m, struct ieee80211_sta *sta)
-{
-	int i;
-
-	for (i = 0; i < TXQS; i++)
-		if (sta->txq[i] != NULL) {
-			txq_empty(m, sta->txq[i]);
-			kfree(MTXQ(sta->txq[i]));
-		}
-	kfree(MSTA(sta)->rate);
-	kfree(MSTA(sta));
 }
 
 static int
@@ -1279,12 +1351,43 @@ conf_common(struct lxm *m, const struct lx_bss *b)
 	m->bss = *b;
 }
 
+/*
+ * The driver keeps the card on the channel until the answer is here. The
+ * number of the link is 0 for a connection that has only one.
+ */
+static void
+prepare(struct lxm *m, int kind)
+{
+	struct ieee80211_prep_tx_info p;
+
+	m->prepared = kind;
+	if (m->ops->mgd_prepare_tx == NULL)
+		return;
+	memset(&p, 0, sizeof(p));
+	p.subtype = kind;
+	m->ops->mgd_prepare_tx(&m->hw, m->vif, &p);
+}
+
+static void
+answered(struct lxm *m, int success)
+{
+	struct ieee80211_prep_tx_info p;
+
+	if (m->prepared < 0)
+		return;
+	memset(&p, 0, sizeof(p));
+	p.subtype = m->prepared;
+	p.success = success;
+	m->prepared = -1;
+	if (m->ops->mgd_complete_tx != NULL)
+		m->ops->mgd_complete_tx(&m->hw, m->vif, &p);
+}
+
 int
 lxm_join(struct lxm *m, const struct lx_bss *b)
 {
 	struct ieee80211_vif *v = m->vif;
 	struct ieee80211_bss_conf *c;
-	struct ieee80211_prep_tx_info p;
 	int e;
 
 	if (!m->started || v == NULL)
@@ -1314,12 +1417,8 @@ lxm_join(struct lxm *m, const struct lx_bss *b)
 	m->sta->deflink.supp_rates[m->home.chan->band] = c->basic_rates;
 	changed(m, BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_BEACON_INT | BSS_CHANGED_TXPOWER);
 	e = sta_to(m, IEEE80211_STA_NONE);
-	if (e == 0 && m->ops->mgd_prepare_tx != NULL) {
-		memset(&p, 0, sizeof(p));
-		p.subtype = IEEE80211_STYPE_AUTH;
-		p.link_id = -1;
-		m->ops->mgd_prepare_tx(&m->hw, v, &p);
-	}
+	if (e == 0)
+		prepare(m, IEEE80211_STYPE_AUTH);
 out:
 	UNLOCK(m);
 	if (e != 0)
@@ -1334,7 +1433,8 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	struct ieee80211_bss_conf *c;
 	struct cfg80211_chan_def d;
 	struct ieee80211_prep_tx_info p;
-	u64 what;
+	u64 what = 0;
+	u32 basic;
 	int e;
 
 	if (m->sta == NULL || v == NULL)
@@ -1350,7 +1450,11 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 		changed(m, BSS_CHANGED_BANDWIDTH);
 	}
 	conf_common(m, b);
-	c->basic_rates = rates_of(m, b, 1);
+	/* (told before the authentication; only once more if they are others: brcmsmac has forgotten its rates by now) */
+	if ((basic = rates_of(m, b, 1)) != c->basic_rates) {
+		c->basic_rates = basic;
+		what = BSS_CHANGED_BASIC_RATES;
+	}
 	c->ht_ldpc = (b->ht & IEEE80211_HT_CAP_LDPC_CODING) != 0;
 	c->vht_ldpc = b->has_vht && (b->vht & IEEE80211_VHT_CAP_RXLDPC) != 0;
 	c->he_support = b->has_he;
@@ -1380,20 +1484,27 @@ lxm_assoc(struct lxm *m, const struct lx_bss *b)
 	set_queues(m, b->qos ? b->ac : NULL);
 	v->cfg.assoc = true;
 	v->cfg.aid = b->aid;
-	what = BSS_CHANGED_ASSOC | BSS_CHANGED_QOS | BSS_CHANGED_BSSID | BSS_CHANGED_BASIC_RATES | BSS_CHANGED_ERP_CTS_PROT |
+	what |= BSS_CHANGED_ASSOC | BSS_CHANGED_QOS | BSS_CHANGED_BSSID | BSS_CHANGED_ERP_CTS_PROT |
 	    BSS_CHANGED_ERP_PREAMBLE | BSS_CHANGED_ERP_SLOT | BSS_CHANGED_HT | BSS_CHANGED_BEACON_INFO | BSS_CHANGED_PS | BSS_CHANGED_SSID;
 	if (b->has_he)
 		what |= BSS_CHANGED_HE_BSS_COLOR | BSS_CHANGED_HE_OBSS_PD;
 	changed(m, what);
-	if (m->ops->mgd_complete_tx != NULL) {
-		memset(&p, 0, sizeof(p));
-		p.subtype = IEEE80211_STYPE_ASSOC_REQ;
-		p.success = true;
-		p.link_id = -1;
-		m->ops->mgd_complete_tx(&m->hw, v, &p);
-	}
+	answered(m, 1);
 	UNLOCK(m);
 	return (0);
+}
+
+/* Before each frame that asks to be let in: the first of them is told by lxm_join(). */
+void
+lxm_prepare(struct lxm *m, int assoc)
+{
+	LOCK(m);
+	if (m->started && m->sta != NULL && m->sta_state < IEEE80211_STA_ASSOC) {
+		if (assoc && m->prepared == IEEE80211_STYPE_AUTH)
+			answered(m, 1);
+		prepare(m, assoc ? IEEE80211_STYPE_ASSOC_REQ : IEEE80211_STYPE_AUTH);
+	}
+	UNLOCK(m);
 }
 
 void
@@ -1466,6 +1577,25 @@ key_off(struct lxm *m, int i, int tell)
 }
 
 /* `tell' 0: the driver has forgotten everything already. */
+/* The driver and the card hold something for each agreement: it ends before the station goes. */
+static void
+rx_blocks_off(struct lxm *m)
+{
+	struct ieee80211_ampdu_params a;
+	int i;
+
+	for (i = 0; i < IEEE80211_NUM_TIDS; i++) {
+		if (!(m->rx_blocks & (1 << i)) || m->sta == NULL)
+			continue;
+		memset(&a, 0, sizeof(a));
+		a.sta = m->sta;
+		a.tid = i;
+		a.action = IEEE80211_AMPDU_RX_STOP;
+		m->ops->ampdu_action(&m->hw, m->vif, &a);
+	}
+	m->rx_blocks = 0;
+}
+
 static void
 leave(struct lxm *m, int tell)
 {
@@ -1477,7 +1607,13 @@ leave(struct lxm *m, int tell)
 
 	if (v == NULL)
 		return;
+	if (tell)
+		answered(m, 0);
+	m->prepared = -1;
 	c = &v->bss_conf;
+	if (tell)
+		rx_blocks_off(m);
+	m->rx_blocks = 0;
 	if (sta != NULL) {
 		for (i = 0; i < TXQS; i++) {
 			struct mtxq *q = sta->txq[i] != NULL ? MTXQ(sta->txq[i]) : NULL;
@@ -1567,7 +1703,7 @@ lxm_key(struct lxm *m, int pairwise, int id, const uint8_t *key, int len, uint64
 	k->iv_len = IEEE80211_CCMP_HDR_LEN;
 	k->keyidx = id;
 	k->keylen = len;
-	k->link_id = -1;
+	k->link_id = pairwise ? -1 : 0;		/* (that of the only link: as Linux numbers them) */
 	k->flags = pairwise ? IEEE80211_KEY_FLAG_PAIRWISE : 0;
 	if (pairwise && m->sta->mfp)
 		k->flags |= IEEE80211_KEY_FLAG_RX_MGMT;
@@ -1621,6 +1757,8 @@ int
 lxm_ba_tx(struct lxm *m, int tid, int step, uint16_t *ssn, int window)
 {
 	struct ieee80211_ampdu_params a;
+	struct ieee80211_hdr *h;
+	struct sk_buff *s;
 	struct mtxq *q;
 	int e;
 
@@ -1634,15 +1772,20 @@ lxm_ba_tx(struct lxm *m, int tid, int step, uint16_t *ssn, int window)
 	switch (step) {
 	case LXM_BA_START:
 		/*
-		 * The first number is that of the first frame that waits.
+		 * The first number is that of the first QoS frame that waits.
 		 * They wait until there is an answer, or the access point
 		 * would look for those that it has got already.
 		 */
 		q->held = 1;
 		a.action = IEEE80211_AMPDU_TX_START;
 		a.ssn = *ssn;
-		if (!skb_queue_empty(&q->q))
-			a.ssn = le16_to_cpu(((struct ieee80211_hdr *)skb_peek(&q->q)->data)->seq_ctrl) >> 4;
+		skb_queue_walk(&q->q, s) {
+			h = (struct ieee80211_hdr *)s->data;
+			if (!ieee80211_is_data_qos(h->frame_control))
+				continue;	/* (its number is of another row) */
+			a.ssn = le16_to_cpu(h->seq_ctrl) >> 4;
+			break;
+		}
 		break;
 	case LXM_BA_RUN:
 		a.action = IEEE80211_AMPDU_TX_OPERATIONAL;
@@ -1688,7 +1831,14 @@ lxm_ba_rx(struct lxm *m, int tid, int on, uint16_t ssn, int *window)
 		a.buf_size = *window;
 	}
 	LOCK(m);
-	e = m->ops->ampdu_action(&m->hw, m->vif, &a);
+	if (on || (m->rx_blocks & (1 << tid)))
+		e = m->ops->ampdu_action(&m->hw, m->vif, &a);
+	else
+		e = 0;
+	if (e == 0 && on)
+		m->rx_blocks |= 1 << tid;
+	else
+		m->rx_blocks &= ~(1 << tid);
 	UNLOCK(m);
 	return (e < 0 ? -e : e);
 }
@@ -1716,6 +1866,8 @@ void linuxkpi_ieee80211_stop_tx_ba(struct ieee80211_sta *sta, uint8_t tid) { if 
 #define SCAN_NONE	0
 #define SCAN_CARD	1		/* it does so by itself */
 #define SCAN_HERE	2		/* one channel after the other */
+
+static void send_own(struct lxm *, struct sk_buff *, int, int);
 
 static int band_ix(struct ieee80211_channel *c) { return (c->band == NL80211_BAND_2GHZ ? LX_BAND2 : LX_BAND5); }
 
@@ -1809,6 +1961,77 @@ scan_probe(struct lxm *m, struct ieee80211_channel *c)
 }
 
 static void
+flush(struct lxm *m)
+{
+	int i, j, left = 1;
+
+	for (i = 0; i < 20 && left && m->sta != NULL && !m->dead; i++) {
+		for (j = left = 0; j < TXQS; j++)
+			if (m->sta->txq[j] != NULL)
+				left += skb_queue_len(&MTXQ(m->sta->txq[j])->q);
+		if (left) {
+			UNLOCK(m);
+			tsleep_nsec(&m->waiting, 0, "wlflush", MSEC_TO_NSEC(10));
+			LOCK(m);
+		}
+	}
+	if (m->started && !m->dead && m->vif != NULL && m->ops->flush != NULL)
+		m->ops->flush(&m->hw, m->vif, BIT(IEEE80211_NUM_ACS) - 1, false);
+}
+
+void
+lxm_flush(struct lxm *m)
+{
+	if (!m->started || m->vif == NULL)
+		return;
+	LOCK(m);
+	flush(m);
+	UNLOCK(m);
+}
+
+int lxm_scans(struct lxm *m) { return (m->ops->hw_scan != NULL && !m->scans_here); }
+
+/*
+ * A look at other channels while there is a connection: the access point is
+ * told that we sleep, and keeps what it has for us until we are back.
+ */
+static void
+scan_away(struct lxm *m, int away)
+{
+	struct ieee80211_hdr *h;
+	struct sk_buff *s;
+
+	if (m->away == away || (away && (!m->vif->cfg.assoc || !m->on_channel)))
+		return;
+	if (!away) {
+		m->hw.conf.flags &= ~IEEE80211_CONF_OFFCHANNEL;
+		conf_channel(m, &m->home);
+		hw_config(m, IEEE80211_CONF_CHANGE_CHANNEL);
+		m->away = 0;
+	}
+	s = m->vif->cfg.assoc ? linuxkpi_ieee80211_nullfunc_get(&m->hw, m->vif, -1, false) : NULL;
+	if (s != NULL) {
+		h = (struct ieee80211_hdr *)s->data;
+		if (away)
+			h->frame_control |= cpu_to_le16(IEEE80211_FCTL_PM);
+		send_own(m, s, 7, IEEE80211_AC_VO);
+	}
+	if (away) {
+		m->away = 1;
+		if (m->ops->flush != NULL)
+			m->ops->flush(&m->hw, m->vif, BIT(IEEE80211_NUM_ACS) - 1, false);
+		else {
+			UNLOCK(m);
+			tsleep_nsec(&m->waiting, 0, "wlaway", MSEC_TO_NSEC(5));
+			LOCK(m);
+		}
+		m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
+	} else {
+		schedule_work(&m->run_queues);
+	}
+}
+
+static void
 scan_end(struct lxm *m)
 {
 	int tell = !m->scan_stop;
@@ -1816,6 +2039,8 @@ scan_end(struct lxm *m)
 	if (m->scanning == SCAN_NONE)
 		return;
 	if (m->scanning == SCAN_HERE) {
+		if (m->away)
+			scan_away(m, 0);
 		m->hw.conf.flags &= ~IEEE80211_CONF_OFFCHANNEL;
 		set_filter(m, m->filter & ~FIF_BCN_PRBRESP_PROMISC);
 		if (m->on_channel) {
@@ -1838,7 +2063,7 @@ scan_run(struct work_struct *w)
 	struct lxm *m = container_of(w, struct lxm, scan_work);
 	struct cfg80211_chan_def d;
 	struct ieee80211_channel *c;
-	int e, ms;
+	int e, ms, gone = 0;
 
 	LOCK(m);
 	if (m->scanning == SCAN_CARD) {
@@ -1852,6 +2077,9 @@ scan_run(struct work_struct *w)
 		c = linuxkpi_ieee80211_get_channel(&m->wiphy, m->scan_freq[m->scan_next++]);
 		if (c == NULL || (c->flags & IEEE80211_CHAN_DISABLED) || chandef_of(m, &d, c->center_freq, 0, 0) != 0)
 			continue;
+		scan_away(m, 1);
+		if (m->scanning != SCAN_HERE || m->scan_stop)
+			break;
 		conf_channel(m, &d);
 		if (hw_config(m, IEEE80211_CONF_CHANGE_CHANNEL) != 0)
 			continue;
@@ -1863,6 +2091,14 @@ scan_run(struct work_struct *w)
 		UNLOCK(m);
 		tsleep_nsec(&m->scan_stop, 0, "wlscan", MSEC_TO_NSEC(ms));
 		LOCK(m);
+		gone += ms;
+		if (m->away && gone >= SCAN_PASSIVE && m->scanning == SCAN_HERE && !m->scan_stop) {
+			scan_away(m, 0);
+			gone = 0;
+			UNLOCK(m);
+			tsleep_nsec(&m->scan_stop, 0, "wlscan", MSEC_TO_NSEC(SCAN_HOME));
+			LOCK(m);
+		}
 	}
 	if (m->scanning == SCAN_HERE)
 		scan_end(m);
@@ -1911,10 +2147,12 @@ lxm_scan(struct lxm *m, const struct lx_scan *s)
 	}
 	if (e == 1) {		/* the card leaves it to us */
 		m->scanning = SCAN_HERE;
+		m->scans_here = 1;
 		m->scan_next = 0;
 		if (m->ops->sw_scan_start != NULL)
 			m->ops->sw_scan_start(&m->hw, m->vif, m->vif->addr);
-		m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
+		if (!m->vif->cfg.assoc)
+			m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
 		set_filter(m, m->filter | FIF_BCN_PRBRESP_PROMISC);
 		schedule_work(&m->scan_work);
 		e = 0;
@@ -2020,11 +2258,17 @@ card_on(struct lxm *m)
 
 	m->stopped = 0;
 	e = m->ops->start(&m->hw);
+	if (e == -ERFKILL) {
+		printf("%s: the radio is switched off (a key or a switch of the computer)\n", dev_name(m->dev));
+		return (-EPERM);
+	}
 	if (e != 0) {
 		printf("%s: the card does not start: error %d\n", dev_name(m->dev), e);
 		return (e);
 	}
 	m->started = 1;
+	/* (after a failure start() still finds them, to forget their numbers) */
+	m->sta_known = m->vif_known = 0;
 	e = m->ops->add_interface(&m->hw, m->vif);
 	if (e != 0) {
 		printf("%s: no interface: error %d\n", dev_name(m->dev), e);
@@ -2109,7 +2353,6 @@ again_run(struct work_struct *w)
 		key_off(m, i, 0);
 	was = m->sta_state;
 	m->sta_state = IEEE80211_STA_NOTEXIST;
-	m->sta_known = m->vif_known = 0;
 	if (m->sta != NULL)
 		for (i = 0; i < TXQS; i++)
 			if (m->sta->txq[i] != NULL) {
@@ -2140,6 +2383,7 @@ again_run(struct work_struct *w)
 		if (m->vif->cfg.assoc)
 			changed(m, BSS_CHANGED_ASSOC | BSS_CHANGED_QOS);
 	}
+	rx_blocks_off(m);
 	if (m->ops->reconfig_complete != NULL)
 		m->ops->reconfig_complete(&m->hw, IEEE80211_RECONFIG_TYPE_RESTART);
 	/* what was being looked for has been lost */
@@ -2277,7 +2521,10 @@ linuxkpi_ieee80211_unregister_hw(struct ieee80211_hw *hw)
 	struct lxn *n = m->net;
 
 	if (n != NULL) {
-		lxn_detach(n);		/* which stops it */
+		if (lx_starts_anew)
+			lxn_park(n);
+		else
+			lxn_detach(n);	/* which stops it */
 		m->net = NULL;
 	}
 	m->dead = 1;

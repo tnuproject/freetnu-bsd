@@ -26,7 +26,7 @@
 
 int	freetnu_wlsim_probe(uint8_t *);
 void	freetnu_wlsim_tx(const void *, size_t);
-size_t	freetnu_wlsim_rx(void *, size_t);
+size_t	freetnu_wlsim_rx(void *, size_t, int *);
 void	freetnu_wlsim_channel(int);
 uint64_t freetnu_option_num(const char *);
 
@@ -50,7 +50,8 @@ struct sim {
 	struct delayed_work	 rx, scan, fail, ready;
 	struct work_struct	 tx;
 	struct cfg80211_scan_request *req;
-	int			 at;
+	int			 at, away;
+	struct ieee80211_channel *now, *home;	/* where it is, where the access point is during a scan */
 	uint8_t			 frame[4096];
 };
 
@@ -199,9 +200,9 @@ sim_rx_work(struct work_struct *w)
 	struct sk_buff *skb;
 	uint8_t mic[8], *iv;
 	size_t n;
-	int hlen;
+	int hlen, dbm;
 
-	while (s->on && (n = freetnu_wlsim_rx(s->frame, sizeof(s->frame))) != 0) {
+	while (s->on && (n = freetnu_wlsim_rx(s->frame, sizeof(s->frame), &dbm)) != 0) {
 		skb = dev_alloc_skb(n + 32);
 		if (skb == NULL)
 			break;
@@ -209,7 +210,7 @@ sim_rx_work(struct work_struct *w)
 		memset(&st, 0, sizeof(st));
 		st.freq = s->freq;
 		st.band = NL80211_BAND_2GHZ;
-		st.signal = -48;
+		st.signal = dbm;
 		st.rate_idx = 4;
 		h = (void *)skb->data;
 		hlen = ieee80211_hdrlen(h->frame_control);
@@ -247,6 +248,7 @@ sim_rx_work(struct work_struct *w)
 static void
 sim_channel(struct sim *s, struct linuxkpi_ieee80211_channel *c)
 {
+	s->now = c;
 	s->freq = c->center_freq;
 	freetnu_wlsim_channel(c->hw_value);
 }
@@ -396,7 +398,7 @@ sim_ampdu(struct ieee80211_hw *hw, struct ieee80211_vif *v, struct ieee80211_amp
 	}
 }
 
-/* its own scan: 60 ms on each channel, a question on those where it may ask */
+/* its own scan: a while on each channel, and with a connection back to the access point after each; what is to be sent waits then */
 static void
 sim_scan_work(struct work_struct *w)
 {
@@ -405,10 +407,21 @@ sim_scan_work(struct work_struct *w)
 
 	if (s->req == NULL)
 		return;
+	if (s->away) {
+		s->away = 0;
+		sim_channel(s, s->home);
+		ieee80211_wake_queues(s->hw);
+		schedule_delayed_work(&s->scan, msecs_to_jiffies(100));
+		return;
+	}
 	if (s->at >= s->req->n_channels) {
 		s->req = NULL;
 		ieee80211_scan_completed(s->hw, &info);
 		return;
+	}
+	if (s->home != NULL) {
+		ieee80211_stop_queues(s->hw);
+		s->away = 1;
 	}
 	sim_channel(s, s->req->channels[s->at++]);
 	schedule_delayed_work(&s->scan, msecs_to_jiffies(150));
@@ -422,7 +435,8 @@ sim_hw_scan(struct ieee80211_hw *hw, struct ieee80211_vif *v, struct ieee80211_s
 	if (s->req != NULL)
 		return (-EBUSY);
 	s->req = &r->req;
-	s->at = 0;
+	s->at = s->away = 0;
+	s->home = s->associated ? s->now : NULL;
 	schedule_delayed_work(&s->scan, 1);
 	return (0);
 }
@@ -434,6 +448,11 @@ sim_cancel_scan(struct ieee80211_hw *hw, struct ieee80211_vif *v)
 	struct cfg80211_scan_info info = { .aborted = true };
 
 	cancel_delayed_work_sync(&s->scan);
+	if (s->away) {
+		s->away = 0;
+		sim_channel(s, s->home);
+		ieee80211_wake_queues(hw);
+	}
 	if (s->req != NULL) {
 		s->req = NULL;
 		ieee80211_scan_completed(hw, &info);

@@ -85,6 +85,11 @@ ieee80211_send_eapol_key(struct ieee80211com *ic, struct mbuf *m,
 
 	info = BE_READ_2(key->info);
 	/* use V3 or use-AKM descriptor if KDF is SHA256-based */
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE)
+		info |= EAPOL_KEY_DESC_USE_AKM;
+	else
+#endif
 	if (ieee80211_is_sha256_akm(ni->ni_rsnakms)) {
 		if (ieee80211_node_allow_wpa3(ic, ni) &&
 		    ni->ni_sae.sae_state == SAE_STATE_ACCEPTED)
@@ -121,7 +126,11 @@ ieee80211_send_eapol_key(struct ieee80211com *ic, struct mbuf *m,
 	}
 #endif
 	if (info & EAPOL_KEY_KEYMIC)
+#ifdef __FreeTNU__
+		freetnu_eapol_key_mic(ni->ni_rsnakms, key, ptk->kck);
+#else
 		ieee80211_eapol_key_mic(key, ptk->kck);
+#endif
 
 #ifndef IEEE80211_STA_ONLY
 	/* start a 100ms timeout if an answer is expected from supplicant */

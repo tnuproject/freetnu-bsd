@@ -105,6 +105,68 @@ iowrite64(u64 val, volatile void __iomem *addr)
 
 #else
 
+#ifdef __FreeTNU__
+/*
+ * volatile here too. lemtoh32() is a plain read of memory: one whose value
+ * nobody uses (a flush of what was written) was left out, and one of which a
+ * single bit is looked at became a read of one byte, for which many registers
+ * have no answer.
+ */
+
+static inline u16
+ioread16(const volatile void __iomem *addr)
+{
+	uint16_t val;
+
+	iobarrier();
+	val = letoh16(*(const volatile uint16_t *)addr);
+	rmb();
+	return val;
+}
+
+static inline u32
+ioread32(const volatile void __iomem *addr)
+{
+	uint32_t val;
+	
+	iobarrier();
+	val = letoh32(*(const volatile uint32_t *)addr);
+	rmb();
+	return val;
+}
+
+static inline u64
+ioread64(const volatile void __iomem *addr)
+{
+	uint64_t val;
+
+	iobarrier();
+	val = letoh64(*(const volatile uint64_t *)addr);
+	rmb();
+	return val;
+}
+
+static inline void
+iowrite16(u16 val, volatile void __iomem *addr)
+{
+	wmb();
+	*(volatile uint16_t *)addr = htole16(val);
+}
+
+static inline void
+iowrite32(u32 val, volatile void __iomem *addr)
+{
+	wmb();
+	*(volatile uint32_t *)addr = htole32(val);
+}
+
+static inline void
+iowrite64(u64 val, volatile void __iomem *addr)
+{
+	wmb();
+	*(volatile uint64_t *)addr = htole64(val);
+}
+#else
 static inline u16
 ioread16(const volatile void __iomem *addr)
 {
@@ -158,6 +220,7 @@ iowrite64(u64 val, volatile void __iomem *addr)
 	wmb();
 	htolem64(addr, val);
 }
+#endif
 
 #endif
 

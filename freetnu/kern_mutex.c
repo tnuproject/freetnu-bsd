@@ -38,6 +38,7 @@ mtx_enter_try(struct mutex *mtx)
 		s = splraise(mtx->mtx_wantipl);
 	mtx->mtx_owner = (unsigned long)curcpu();
 	mtx->mtx_oldipl = s;
+	curcpu()->ci_mutex_level++;
 	return (1);
 }
 
@@ -49,6 +50,8 @@ mtx_leave(struct mutex *mtx)
 	if (mtx->mtx_owner == 0 && panicstr == NULL)
 		panic("mtx %p: released while not held", mtx);
 	s = mtx->mtx_oldipl;
+	if (mtx->mtx_owner != 0)
+		curcpu()->ci_mutex_level--;
 	mtx->mtx_owner = 0;
 	if (mtx->mtx_wantipl != IPL_NONE)
 		splx(s);

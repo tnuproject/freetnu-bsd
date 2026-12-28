@@ -34,7 +34,7 @@
 /* In Rust. */
 int	freetnu_wlsim_probe(uint8_t *);
 void	freetnu_wlsim_tx(const void *, size_t);
-size_t	freetnu_wlsim_rx(void *, size_t);
+size_t	freetnu_wlsim_rx(void *, size_t, int *);
 void	freetnu_wlsim_channel(int);
 
 void	freetnu_wlsim_attach(void);
@@ -84,13 +84,13 @@ wlsim_receive(void *arg)
 	struct ieee80211_node *ni;
 	struct mbuf *m;
 	size_t len;
-	int s = splnet();
+	int dbm, s = splnet();
 
 	if (!ISSET(ifp->if_flags, IFF_RUNNING)) {
 		splx(s);
 		return;
 	}
-	while ((len = freetnu_wlsim_rx(frame, sizeof(frame))) != 0) {
+	while ((len = freetnu_wlsim_rx(frame, sizeof(frame), &dbm)) != 0) {
 		MGETHDR(m, M_DONTWAIT, MT_DATA);
 		if (m == NULL)
 			break;
@@ -102,7 +102,7 @@ wlsim_receive(void *arg)
 		memcpy(mtod(m, void *), frame, len);
 		m->m_len = m->m_pkthdr.len = len;
 		memset(&rxi, 0, sizeof(rxi));
-		rxi.rxi_rssi = 48;
+		rxi.rxi_rssi = 96 + dbm;	/* (a card that tells no dBm) */
 		ni = ieee80211_find_rxnode(ic, mtod(m, void *));
 		ieee80211_inputm(ifp, m, ni, &rxi, &ml);
 		ieee80211_release_node(ic, ni);
@@ -191,6 +191,14 @@ wlsim_ioctl(struct ifnet *ifp, u_long cmd, caddr_t data)
 	return (error);
 }
 
+/* net80211 counts how long it has waited for an answer, as with every card. */
+static void
+wlsim_watchdog(struct ifnet *ifp)
+{
+	ifp->if_timer = 0;
+	ieee80211_watchdog(ifp);
+}
+
 void
 freetnu_wlsim_attach(void)
 {
@@ -227,6 +235,7 @@ freetnu_wlsim_attach(void)
 	ifp->if_flags = IFF_BROADCAST | IFF_SIMPLEX | IFF_MULTICAST;
 	ifp->if_ioctl = wlsim_ioctl;
 	ifp->if_start = wlsim_start;
+	ifp->if_watchdog = wlsim_watchdog;
 	strlcpy(ifp->if_xname, "wlsim0", IFNAMSIZ);
 
 	if_attach(ifp);

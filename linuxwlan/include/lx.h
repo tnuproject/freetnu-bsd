@@ -15,6 +15,7 @@ typedef uint16_t __sum16;
 #endif
 #define struct_group(name, ...) union { struct { __VA_ARGS__ }; struct { __VA_ARGS__ } name; }
 #define struct_group_attr(name, attrs, ...) union { struct { __VA_ARGS__ } attrs; struct { __VA_ARGS__ } attrs name; }
+#define __must_hold(l)
 #include <linux/list.h>
 #include <linux/spinlock.h>
 #define spin_lock_init(l)	mtx_init(l, IPL_TTY)
@@ -31,6 +32,8 @@ typedef uint16_t __sum16;
 #define usecs_to_jiffies(x)	((unsigned long)(((uint64_t)(x) * hz + 999999) / 1000000))
 #include <linux/iopoll.h>
 #include <linux/slab.h>
+#include <linux/mm.h>
+#define kvmemdup(p, n, g)	kmemdup(p, n, g)
 #include <linux/leds.h>
 #include <linux/module.h>
 #include <linux/bitops.h>
@@ -97,6 +100,7 @@ void *lx_memchr_inv(const void *, int, size_t);
 #endif
 #define ENOSR		63
 #define ELNRNG		48
+#define ERFKILL		132		/* (none of OpenBSD's) */
 #ifndef ECOMM
 #define ECOMM		70
 #endif
@@ -117,6 +121,8 @@ void *lx_memchr_inv(const void *, int, size_t);
 #define __cpu_to_le64(x) cpu_to_le64(x)
 #define __cpu_to_be16(x) cpu_to_be16(x)
 #define __be16_to_cpu(x) be16_to_cpu(x)
+#define __le16_to_cpup(p) le16_to_cpup(p)
+#define __le32_to_cpup(p) le32_to_cpup(p)
 static inline s32 sign_extend32(u32 v, int b) { return ((s32)(v << (31 - b)) >> (31 - b)); }
 /* kzalloc_obj(x [, gfp]) and its family: memory for an object by its type */
 #define lx_gfp(a, g, ...) (g)
@@ -137,6 +143,30 @@ static inline s32 sign_extend32(u32 v, int b) { return ((s32)(v << (31 - b)) >> 
 /* (all of a driver runs under one lock, on one processor at a time) */
 #define NR_CPUS			1
 #define num_possible_cpus()	1
+#include <linux/percpu.h>
+#include <linux/cpumask.h>
+#include <linux/log2.h>
+/* (also where a constant is wanted) */
+#define roundup_pow_of_two(n)	((n) <= 1 ? 1UL : 1UL << (64 - __builtin_clzl((unsigned long)(n) - 1)))
+#undef __acquire
+#undef __release
+#undef lock_map_acquire_read
+#undef lock_map_release
+#define __acquire(l)		do { } while (0)
+#define __release(l)		do { } while (0)
+#define lock_map_acquire_read(m) do { } while (0)
+#define lock_map_release(m)	do { } while (0)
+#define strcpy(d, s)		((char *)memcpy(d, s, strlen(s) + 1))
+#define atomic_fetch_add_unless(v, n, u) ({ int o_ = atomic_read(v); if (o_ != (u)) atomic_add(n, v); o_; })
+static inline u8 get_random_u8(void) { u8 v; get_random_bytes(&v, 1); return (v); }
+#undef ____cacheline_aligned_in_smp
+#undef ____cacheline_aligned
+#define ____cacheline_aligned_in_smp __aligned(64)
+#define ____cacheline_aligned	__aligned(64)
+typedef int64_t time64_t;
+#define ktime_get_boottime_seconds() ((time64_t)(ktime_get_boottime_ns() / 1000000000ULL))
+int	lx_ratelimit(void);
+#define net_ratelimit()		lx_ratelimit()
 #ifndef time_before_eq
 #define time_before_eq(a, b)	time_after_eq(b, a)
 #endif
@@ -171,6 +201,7 @@ int	lx_strcasecmp(const char *, const char *);
 static inline int lx_isalpha(int c) { return ((c | 32) >= 'a' && (c | 32) <= 'z'); }
 #undef isalpha
 #define isalpha(c)		lx_isalpha(c)
+#include <linux/mm.h>
 static inline int lx_order(size_t n) { int o = 0; while (((size_t)PAGE_SIZE << o) < n) o++; return (o); }
 #undef get_order
 #define get_order(n)		lx_order(n)

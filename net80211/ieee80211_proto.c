@@ -1640,6 +1640,9 @@ justcleanup:
 			break;
 		case IEEE80211_S_SCAN:		/* adhoc/hostap mode */
 		case IEEE80211_S_ASSOC:		/* infra mode */
+#ifdef __FreeTNU__
+			ic->ic_assocs++;
+#endif
 			if (ni->ni_txrate >= ni->ni_rates.rs_nrates)
 				panic("%s: bogus xmit rate %u setup",
 				    __func__, ni->ni_txrate);

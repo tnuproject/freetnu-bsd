@@ -364,6 +364,17 @@ struct ieee80211com {
 	u_int8_t		ic_sae_failed;	/* times, not by the key */
 	u_int8_t		ic_refused;	/* times the key was wrong */
 	int			ic_mbps;	/* FreeTNU: what the last frame came at, or 0 */
+	u_int32_t		ic_scans;	/* how many scans came to their end */
+	u_int32_t		ic_assocs;	/* how often it was let in anywhere */
+	/* an open network is wanted: with encryption (OWE) if it has that */
+	u_int8_t		ic_open;
+	u_int8_t		ic_open_len;
+	u_int8_t		ic_open_essid[IEEE80211_NWID_LEN];
+	u_int8_t		ic_owe_fails;	/* since the last time that it went well */
+	u_int8_t		ic_owe_ready;	/* ic_owe_pmk is for this association */
+	u_int8_t		ic_owe_secret[32];
+	u_int8_t		ic_owe_public[32];
+	u_int8_t		ic_owe_pmk[IEEE80211_PMK_LEN];
 #endif
 
 	TAILQ_HEAD(, ieee80211_pmk) ic_pmksa;	/* PMKSA cache */
@@ -494,6 +505,9 @@ struct ieee80211_ess {
 #define IEEE80211_C_SCANALLBAND	0x00008000	/* CAPABILITY: scan all bands */
 #define IEEE80211_C_TX_AMPDU	0x00010000	/* CAPABILITY: send A-MPDU */
 #define IEEE80211_C_ADDBA_OFFLOAD 0x00020000	/* CAPABILITY: ADDBA offload */
+#ifdef __FreeTNU__
+#define IEEE80211_C_ADDBA_DRIVER 0x00040000	/* the driver says when to ask for aggregates */
+#endif
 
 /* flags for ieee80211_fix_rate() */
 #define	IEEE80211_F_DOSORT	0x00000001	/* sort rate list */

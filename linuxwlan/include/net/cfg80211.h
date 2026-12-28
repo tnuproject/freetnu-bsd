@@ -2385,7 +2385,7 @@ wiphy_delayed_work_flush(struct wiphy *wiphy, struct wiphy_delayed_work *wdwk)
 /* -------------------------------------------------------------------------- */
 
 #define	wiphy_err(_wiphy, _fmt, ...)					\
-    dev_err((_wiphy)->dev, _fmt, __VA_ARGS__)
+    dev_err((_wiphy)->dev, _fmt, ##__VA_ARGS__)
 #define	wiphy_info(wiphy, fmt, ...)					\
     dev_info((wiphy)->dev, fmt, ##__VA_ARGS__)
 #define	wiphy_info_once(wiphy, fmt, ...)				\

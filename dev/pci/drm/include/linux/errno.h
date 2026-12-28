@@ -20,5 +20,8 @@
 #define ENOLINK		EIO
 #define EREMCHG		EPROTO
 #define EBADRQC		EINVAL
+#ifdef __FreeTNU__
+#define EBADE		EINVAL
+#endif
 
 #endif

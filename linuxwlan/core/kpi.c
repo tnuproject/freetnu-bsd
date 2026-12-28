@@ -298,6 +298,31 @@ lx_ratelimit(void)
 	return (n++ < 10);
 }
 
+void *
+lx_krealloc(const void *o, size_t n, gfp_t f)
+{
+	size_t was = o != NULL ? freetnu_malloc_size(o) : 0;
+	void *p = kmalloc(n, f);
+
+	if (p == NULL)
+		return (NULL);
+	memcpy(p, o, min(was, n));
+	if (n > was && (f & __GFP_ZERO))
+		memset((char *)p + was, 0, n - was);
+	kfree(o);
+	return (p);
+}
+
+struct kmem_cache *
+lx_kmem_cache(size_t n)
+{
+	struct kmem_cache *c = kzalloc(sizeof(*c), GFP_KERNEL);
+
+	if (c != NULL)
+		c->size = n;
+	return (c);
+}
+
 /* ---- memory that goes with a device ---- */
 
 int
@@ -326,19 +351,26 @@ lx_devm_alloc(struct device *d, size_t n)
 	return (p != NULL && lx_devm_add(d, p, mem_undo) == 0 ? p : NULL);
 }
 
+/* It has been given back by hand. */
 void
-lx_devm_free(struct device *d, void *p)
+lx_devm_forget(struct device *d, void *p)
 {
 	struct lx_res **q, *r;
 
-	if (p == NULL)
-		return;
 	for (q = &lx_device(d)->res; (r = *q) != NULL; q = &r->next)
 		if (r->p == p) {
 			*q = r->next;
 			free(r, M_DEVBUF, sizeof(*r));
 			break;
 		}
+}
+
+void
+lx_devm_free(struct device *d, void *p)
+{
+	if (p == NULL)
+		return;
+	lx_devm_forget(d, p);
 	kfree(p);
 }
 
@@ -375,20 +407,66 @@ lx_devm_kasprintf(struct device *d, const char *f, ...)
 
 /* ---- time ---- */
 
+/*
+ * Whoever waits by itself keeps the kernel lock, and the whole system stands
+ * still. So: only in an interrupt, under a spinlock, and for a moment. That
+ * the level is raised (splnet(), around all that the network code asks for)
+ * says nothing: OpenBSD's code sleeps there, and tsleep() lowers it meanwhile.
+ */
+static int
+may_sleep(void)
+{
+	return (!cold && freetnu_can_sleep() && curcpu()->ci_mutex_level == 0 && freetnu_softintr_state() == 0);
+}
+
+static void
+spin(unsigned long us)
+{
+	for (; us > 1000; us -= 1000)
+		delay(1000);
+	delay(us);
+}
+
 void
 lx_usleep(unsigned long us)
 {
+	static struct proc *who;
+	static uint64_t from, last;
 	static int nobody;
+	uint64_t now;
 
-	/* Under a spinlock, in an interrupt, or for a moment: by waiting. */
-	if (us < 50 || cold || !freetnu_can_sleep() || curcpu()->ci_ilevel != IPL_NONE) {
-		while (us > 0) {
-			delay(min(us, 1000));
-			us -= min(us, 1000);
-		}
+	if (!may_sleep()) {
+		spin(us);
 		return;
 	}
+	if (us < 50) {
+		/* one that asks again and again, for what an interrupt or another thread does, lets them */
+		now = nsecuptime();
+		if (who != curproc || now - last > 100 * 1000) {
+			who = curproc;
+			from = now;
+		}
+		if (now - from < 500 * 1000) {
+			spin(us);
+			last = nsecuptime();
+			return;
+		}
+	}
 	tsleep_nsec(&nobody, PWAIT, "lxsleep", (uint64_t)us * 1000);
+	last = nsecuptime();
+}
+
+/*
+ * In Linux this keeps one processor busy, and calibrations of radios wait so
+ * for tenths of a second. Not in the middle of what a reader (RCU) does.
+ */
+void
+lx_mdelay(unsigned long ms)
+{
+	if (lx_rcu_readers == 0)
+		lx_usleep(ms * 1000);
+	else
+		spin(ms * 1000);
 }
 
 /* ---- RCU ---- */
@@ -499,20 +577,20 @@ release_firmware(const struct firmware *fw)
 	free(f, M_DEVBUF, sizeof(*f));
 }
 
-struct fw_later { struct work_struct work; char name[96]; struct device *d; void *arg; void (*then)(const struct firmware *, void *); };
+struct fw_later { struct work_struct work; char name[96]; struct device *d; int warn; void *arg; void (*then)(const struct firmware *, void *); };
 static void
 fw_later_run(struct work_struct *w)
 {
 	struct fw_later *l = container_of(w, struct fw_later, work);
 	const struct firmware *fw;
 
-	lx_request_firmware(&fw, l->name, l->d, 1);
+	lx_request_firmware(&fw, l->name, l->d, l->warn);
 	l->then(fw, l->arg);
 	kfree(l);
 }
 
 int
-lx_request_firmware_later(const char *name, struct device *d, void *arg, void (*then)(const struct firmware *, void *))
+lx_request_firmware_later(const char *name, struct device *d, int warn, void *arg, void (*then)(const struct firmware *, void *))
 {
 	struct fw_later *l = kzalloc(sizeof(*l), GFP_KERNEL);
 
@@ -520,6 +598,7 @@ lx_request_firmware_later(const char *name, struct device *d, void *arg, void (*
 		return (-ENOMEM);
 	strlcpy(l->name, name, sizeof(l->name));
 	l->d = d;
+	l->warn = warn;
 	l->arg = arg;
 	l->then = then;
 	INIT_WORK(&l->work, fw_later_run);

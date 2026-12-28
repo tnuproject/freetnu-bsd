@@ -82,6 +82,9 @@ struct ieee80211_rsnparams {
 #ifdef __FreeTNU__
 /* in freetnu/if_wlan.c */
 int freetnu_wlan_sae_pwe(struct ieee80211com *, const struct ieee80211_node *);
+void freetnu_owe_choose(struct ieee80211com *);
+u_int8_t *freetnu_owe_element(struct ieee80211com *, u_int8_t *);
+int freetnu_owe_answer(struct ieee80211com *, const u_int8_t *);
 #endif
 int ieee80211_sae_derive_password_elem(uint8_t *, const uint8_t *,
     const uint8_t *, const uint8_t *);

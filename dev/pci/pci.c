@@ -1800,6 +1800,21 @@ freetnu_pci_probe_class(int class)
 	return (found);
 }
 
+/* The driver of a device has let it go: it can be offered again. */
+void
+freetnu_pci_gone(struct device *dv)
+{
+	struct pci_softc *sc = (struct pci_softc *)dv->dv_parent;
+	struct pci_dev *pd;
+
+	if (sc == NULL || sc->sc_dev.dv_cfdata == NULL ||
+	    sc->sc_dev.dv_cfdata->cf_driver != &pci_cd)
+		return;
+	LIST_FOREACH(pd, &sc->sc_devs, pd_next)
+		if (pd->pd_dev == dv)
+			pd->pd_dev = NULL;
+}
+
 /* bus << 16 | device << 8 | function of a child of pci(4), or -1 */
 int
 freetnu_pci_location(struct device *dv)

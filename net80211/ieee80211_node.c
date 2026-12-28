@@ -1575,6 +1575,9 @@ ieee80211_end_scan(struct ifnet *ifp)
 	    ic->ic_opmode == IEEE80211_M_STA &&
 	    ic->ic_state == IEEE80211_S_RUN);
 
+#ifdef __FreeTNU__
+	ic->ic_scans++;
+#endif
 	if (ifp->if_flags & IFF_DEBUG)
 		printf("%s: end %s scan\n", ifp->if_xname,
 		    bgscan ? "background" :
@@ -1587,6 +1590,10 @@ ieee80211_end_scan(struct ifnet *ifp)
 	if (ic->ic_opmode == IEEE80211_M_STA)
 		ieee80211_clean_inactive_nodes(ic, IEEE80211_INACT_SCAN);
 
+#ifdef __FreeTNU__
+	if (ic->ic_open && ic->ic_opmode == IEEE80211_M_STA && !bgscan)
+		freetnu_owe_choose(ic);
+#endif
 	ni = RBT_MIN(ieee80211_tree, &ic->ic_tree);
 
 #ifndef IEEE80211_STA_ONLY
@@ -1800,6 +1807,11 @@ ieee80211_choose_rsnparams(struct ieee80211com *ic)
 
 	/* filter out unsupported AKMPs */
 	ni->ni_rsnakms &= ic->ic_rsnakms;
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE)
+		;	/* (nothing else is wanted then) */
+	else
+#endif
 	/* prefer SAE and SHA-256 based AKMPs */
 	if (ieee80211_node_allow_wpa3(ic, ni))
 		ni->ni_rsnakms = IEEE80211_AKM_SAE;
@@ -3091,6 +3103,10 @@ ieee80211_node_abg_mode(struct ieee80211com *ic, struct ieee80211_node *ni)
 void
 ieee80211_node_trigger_addba_req(struct ieee80211_node *ni, int tid)
 {
+#ifdef __FreeTNU__
+	if (ni->ni_ic->ic_caps & IEEE80211_C_ADDBA_DRIVER)
+		return;
+#endif
 	if (ni->ni_tx_ba[tid].ba_state == IEEE80211_BA_INIT &&
 	    !timeout_pending(&ni->ni_addba_req_to[tid])) {
 		timeout_add_sec(&ni->ni_addba_req_to[tid],

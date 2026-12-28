@@ -8,6 +8,7 @@
 #define _LX_PAGE_POOL_H
 #include <linux/skbuff.h>
 #include <linux/dma-mapping.h>
+#include <linux/mm.h>
 #include <freetnu.h>
 
 struct napi_struct;
@@ -33,12 +34,4 @@ void	page_pool_destroy(struct page_pool *);
 #define page_pool_put_full_page(q, pg, d) ((void)(q), (void)(d), lx_frag_free(pg))
 #define page_pool_ethtool_stats_get_count() 0
 #define page_pool_ethtool_stats_get_strings(d) do { } while (0)
-#undef virt_to_head_page
-#define virt_to_head_page(v)		((struct vm_page *)(v))
-#undef page_address
-#define page_address(pg)		((void *)(pg))
-#undef dev_alloc_pages
-#define dev_alloc_pages(o)		((struct vm_page *)lx_frag_alloc(PAGE_SIZE << (o)))
-#undef put_page
-#define put_page(pg)			lx_frag_free(pg)
 #endif

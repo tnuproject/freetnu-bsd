@@ -479,6 +479,9 @@ enum {
  * Extension element IDs
  * Used with IEEE80211_ELEMID_EXTENSION (255)
  */
+#ifdef __FreeTNU__
+#define IEEE80211_ELEMID_EXT_OWE_DH		32	/* a public key, RFC 8110 */
+#endif
 #define IEEE80211_ELEMID_EXT_HECAPS		35	/* 11ax HE Capabilities */
 #define IEEE80211_ELEMID_EXT_HEOP		36	/* 11ax HE Operation */
 

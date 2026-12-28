@@ -46,6 +46,9 @@ enum ieee80211_akm {
 	IEEE80211_AKM_SHA256_8021X	= 0x00000004,	/* 11w */
 	IEEE80211_AKM_SHA256_PSK	= 0x00000008,	/* 11w */
 	IEEE80211_AKM_SAE		= 0x00000010
+#ifdef __FreeTNU__
+	, IEEE80211_AKM_OWE		= 0x00000020	/* Enhanced Open, RFC 8110 */
+#endif
 };
 
 #define IEEE80211_TKIP_HDRLEN	8
@@ -71,6 +74,10 @@ ieee80211_is_8021x_akm(enum ieee80211_akm akm)
 static __inline int
 ieee80211_is_sha256_akm(enum ieee80211_akm akm)
 {
+#ifdef __FreeTNU__
+	if (akm == IEEE80211_AKM_OWE)
+		return 1;
+#endif
 	return akm == IEEE80211_AKM_SHA256_8021X ||
 	    akm == IEEE80211_AKM_SHA256_PSK ||
 	    akm == IEEE80211_AKM_SAE;
@@ -134,6 +141,13 @@ void	ieee80211_delete_key(struct ieee80211com *, struct ieee80211_node *,
 
 void	ieee80211_eapol_key_mic(struct ieee80211_eapol_key *,
 	    const u_int8_t *);
+#ifdef __FreeTNU__
+/* OWE has no version of its own in the frames of the handshake, and another MIC. */
+void	freetnu_eapol_key_mic(enum ieee80211_akm, struct ieee80211_eapol_key *,
+	    const u_int8_t *);
+int	freetnu_eapol_key_check_mic(enum ieee80211_akm,
+	    struct ieee80211_eapol_key *, const u_int8_t *);
+#endif
 int	ieee80211_eapol_key_check_mic(struct ieee80211_eapol_key *,
 	    const u_int8_t *);
 #ifndef IEEE80211_STA_ONLY

@@ -263,11 +263,11 @@ enum ieee80211_min_mpdu_start_spacing {
 #define	IEEE80211_HE_PPE_THRES_INFO_HEADER_SIZE		7
 
 /* 802.11-2012, Table 8-130-HT Operation element fields and subfields, HT Protection */
-#define	IEEE80211_HT_OP_MODE_PROTECTION			IEEE80211_HTINFO_OPMODE		/* Mask. */
-#define	IEEE80211_HT_OP_MODE_PROTECTION_NONE		IEEE80211_HTINFO_OPMODE_PURE	/* No protection */
-#define	IEEE80211_HT_OP_MODE_PROTECTION_NONMEMBER	IEEE80211_HTINFO_OPMODE_PROTOPT	/* Nonmember protection */
-#define	IEEE80211_HT_OP_MODE_PROTECTION_20MHZ		IEEE80211_HTINFO_OPMODE_HT20PR	/* 20 MHz protection */
-#define	IEEE80211_HT_OP_MODE_PROTECTION_NONHT_MIXED	IEEE80211_HTINFO_OPMODE_MIXED	/* Non-HT mixed */
+#define	IEEE80211_HT_OP_MODE_PROTECTION			0x0003
+#define	IEEE80211_HT_OP_MODE_PROTECTION_NONE		0	/* No protection */
+#define	IEEE80211_HT_OP_MODE_PROTECTION_NONMEMBER	1	/* Nonmember protection */
+#define	IEEE80211_HT_OP_MODE_PROTECTION_20MHZ		2	/* 20 MHz protection */
+#define	IEEE80211_HT_OP_MODE_PROTECTION_NONHT_MIXED	3	/* Non-HT mixed */
 
 
 /* 9.6.13.1, Table 9-342 TDLS Action field values. */
@@ -369,8 +369,12 @@ struct ieee80211_ht_cap {
 #define	IEEE80211_HE_VHT_MAX_AMPDU_FACTOR	20
 #define	IEEE80211_HE_6GHZ_MAX_AMPDU_FACTOR	13
 
+/* how much may come in one A-MPDU: 8 KB << n, less one (the field goes to the access point as it is) */
 enum ieee80211_ht_max_ampdu_len {
-	IEEE80211_HT_MAX_AMPDU_64K
+	IEEE80211_HT_MAX_AMPDU_8K		= 0,
+	IEEE80211_HT_MAX_AMPDU_16K		= 1,
+	IEEE80211_HT_MAX_AMPDU_32K		= 2,
+	IEEE80211_HT_MAX_AMPDU_64K		= 3,
 };
 
 enum ieee80211_ampdu_mlme_action {
@@ -910,6 +914,20 @@ ieee80211_is_ctl(__le16 fc)
 	return (fc == v);
 }
 
+static __inline bool
+ieee80211_is_rts(__le16 fc)
+{
+	return ((fc & htole16(IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_MASK)) ==
+	    htole16(IEEE80211_FC0_TYPE_CTL | IEEE80211_FC0_SUBTYPE_RTS));
+}
+
+static __inline bool
+ieee80211_is_cts(__le16 fc)
+{
+	return ((fc & htole16(IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_MASK)) ==
+	    htole16(IEEE80211_FC0_TYPE_CTL | IEEE80211_FC0_SUBTYPE_CTS));
+}
+
 /* net80211: IEEE80211_IS_DATA() */
 static __inline bool
 ieee80211_is_data(__le16 fc)
@@ -1434,6 +1452,7 @@ ieee80211_get_qos_ctl(struct ieee80211_hdr *hdr)
 #define IEEE80211_STYPE_PSPOLL		IEEE80211_FC0_SUBTYPE_PS_POLL
 #define IEEE80211_MIN_AMPDU_BUF		0x8
 #define IEEE80211_HT_OP_MODE_NON_GF_STA_PRSNT	0x0004
+#define IEEE80211_HT_OP_MODE_NON_HT_STA_PRSNT	0x0010
 static inline bool ieee80211_is_ack(__le16 fc) { return ((le16_to_cpu(fc) & 0x00fc) == 0x00d4); }
 static inline bool ieee80211_is_atim(__le16 fc) { return ((le16_to_cpu(fc) & 0x00fc) == 0x0090); }
 static inline bool ieee80211_has_moredata(__le16 fc) { return ((le16_to_cpu(fc) & IEEE80211_FCTL_MOREDATA) != 0); }

@@ -45,6 +45,7 @@ struct lx_device {
 void	*lx_devm_alloc(struct device *, size_t);
 int	 lx_devm_add(struct device *, void *, void (*)(void *));
 void	 lx_devm_free(struct device *, void *);
+void	 lx_devm_forget(struct device *, void *);
 void	 lx_devm_release(struct device *);
 
 #define devm_kzalloc(d, n, g)		lx_devm_alloc(d, n)
@@ -99,7 +100,8 @@ int	lx_ratelimit(void);
 #define device_property_read_u32(d, n, v) (-ENOENT)
 #define device_property_read_string(d, n, v) (-ENOENT)
 #define device_release_driver(d)	do { } while (0)
-#define device_reprobe(d)		0
+int	 lx_pci_again(struct device *);
+#define device_reprobe(d)		lx_pci_again(d)
 #define device_create_file(d, a)	0
 #define device_remove_file(d, a)	do { } while (0)
 #define get_device(d)			(d)

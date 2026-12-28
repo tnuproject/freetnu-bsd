@@ -1155,6 +1155,13 @@ ieee80211_add_rsn_body(u_int8_t *frm, struct ieee80211com *ic,
 		*frm++ = 8; /* SAE */
 		count++;
 	}
+#ifdef __FreeTNU__
+	if (!wpa && (ni->ni_rsnakms & IEEE80211_AKM_OWE)) {
+		memcpy(frm, oui, 3); frm += 3;
+		*frm++ = 18; /* OWE */
+		count++;
+	}
+#endif
 	/* write AKM Suite List Count field */
 	LE_WRITE_2(pcount, count);
 
@@ -1842,6 +1849,9 @@ ieee80211_get_assoc_req(struct ieee80211com *ic, struct ieee80211_node *ni,
 	    (addwme ? 9 : 0) +
 	    (addvht ? 14 : 0) +
 	    hecapslen +
+#ifdef __FreeTNU__
+	    37 +
+#endif
 	    (ieee80211_node_allow_wpa3(ic, ni) ?
 		2 + IEEE80211_RSNXEIE_MAXLEN : 0));
 	if (m == NULL)
@@ -1884,6 +1894,11 @@ ieee80211_get_assoc_req(struct ieee80211com *ic, struct ieee80211_node *ni,
 		frm = ieee80211_add_hecaps(frm, ic);
 	if (ieee80211_node_allow_wpa3(ic, ni))
 		frm = ieee80211_add_rsnxe(frm, ic, ni);
+#ifdef __FreeTNU__
+	if ((ic->ic_flags & IEEE80211_F_RSNON) &&
+	    ni->ni_rsnakms == IEEE80211_AKM_OWE)
+		frm = freetnu_owe_element(ic, frm);
+#endif
 
 	m->m_pkthdr.len = m->m_len = frm - mtod(m, u_int8_t *);
 
