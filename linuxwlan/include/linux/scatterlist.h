@@ -11,4 +11,10 @@ struct scatterlist { struct vm_page *pg; unsigned int offset, length; dma_addr_t
 /* (for buses that can: core/usb.c says that it cannot) */
 #define skb_to_sgvec(s, g, o, n)	0
 #define sg_init_marker(s, n)	do { } while (0)
+struct sg_table { struct scatterlist *sgl; unsigned int nents, orig_nents; };
+#define sg_dma_address(s)	((s)->dma_address)
+#define sg_dma_len(s)		((s)->length)
+#define for_each_sgtable_dma_sg(t, s, i) for ((i) = 0, (s) = (t)->sgl; (i) < (t)->nents; (i)++, (s)++)
+#define dma_map_sgtable(d, t, w, a)	(-ENOMEM)
+#define dma_unmap_sgtable(d, t, w, a)	do { } while (0)
 #endif

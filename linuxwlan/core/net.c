@@ -36,6 +36,8 @@
 #include "bridge.h"
 #include "core.h"
 
+int	ieee80211_can_use_ampdu(struct ieee80211com *, struct ieee80211_node *);
+
 #define SCAN_LONG	25		/* seconds: the card has forgotten it */
 #define SCAN_PAUSE	3		/* from one to the next that finds nothing */
 #define SILENCE_ASK	3		/* seconds without the access point: it is asked */
@@ -79,12 +81,15 @@ struct lxn {
 	int			 nkeys, have;
 
 	struct task		 ba_task;
+	struct task		 prep_task;
+	int			 auths;		/* frames to authenticate since the last join */
 	uint16_t		 rx_on, rx_off;		/* by tid */
 	uint16_t		 rx_offl;		/* agreed by the firmware: begins with the next frame */
 	uint16_t		 tx_ask, tx_run, tx_off, tx_asked;
 	time_t			 tx_not_before[8];
 
-	struct task		 update_task, event_task, again_task;
+	struct task		 update_task, event_task, again_task, back_task;
+	struct timeout		 back;
 	int			 events;
 	struct timeout		 watch;
 	time_t			 heard;
@@ -108,7 +113,7 @@ bss(struct lxn *n, struct lx_bss *b)
 	struct ieee80211_node *ni = ic->ic_bss;
 	static const uint8_t ac[4] = { EDCA_AC_BE, EDCA_AC_BK, EDCA_AC_VI, EDCA_AC_VO };
 	struct ieee80211_channel *c = ni->ni_chan;
-	int i, ht, vht, he, sco, mid, before = ic->ic_state != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
+	int i, ht, vht, he, sco, mid, off, before = ic->ic_state != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
 
 	memset(b, 0, sizeof(*b));
 	IEEE80211_ADDR_COPY(b->bssid, ni->ni_bssid);
@@ -183,17 +188,17 @@ bss(struct lxn *n, struct lx_bss *b)
 		b->center = b->freq + (sco == IEEE80211_HTOP0_SCO_SCA ? 10 : -10);
 	}
 	if (b->width == 40 && vht && (c->ic_xflags & IEEE80211_CHANX_80MHZ) && ieee80211_node_supports_vht_chan80(ni)) {
-		int one = ni->ni_vht_chan_center_freq_idx0, two = ni->ni_vht_chan_center_freq_idx1;
-
-		mid = 5000 + 5 * one;
-		if (abs(mid - b->freq) == 10 || abs(mid - b->freq) == 30) {
-			b->width = 80;
-			b->center = mid;
-			mid = 5000 + 5 * two;
-			if (two != 0 && abs(two - one) == 8 && (c->ic_xflags & IEEE80211_CHANX_160MHZ) && abs(mid - b->freq) <= 70) {
+		/* (net80211 has worked out the middle of the whole channel) */
+		mid = 5000 + 5 * ni->ni_vht_chan_center_freq_idx0;
+		off = abs(mid - b->freq);
+		if ((c->ic_xflags & IEEE80211_CHANX_160MHZ) && ieee80211_node_supports_vht_chan160(ni)) {
+			if (off == 10 || off == 30 || off == 50 || off == 70) {
 				b->width = 160;
 				b->center = mid;
 			}
+		} else if (off == 10 || off == 30) {
+			b->width = 80;
+			b->center = mid;
 		}
 	}
 }
@@ -284,6 +289,34 @@ static void scan_again(void *a) { add(a, &((struct lxn *)a)->state_task); }
 
 /* ---- from one state to the other ---- */
 
+/*
+ * The connection is open for data. net80211 sends frames with a priority,
+ * the only ones that go in blocks, once there is an agreement; firmware that
+ * makes them by itself does so when it sees such frames.
+ */
+static void
+open_for_data(struct lxn *n)
+{
+	struct ieee80211com *ic = &n->ic;
+	struct ieee80211_node *ni = ic->ic_bss;
+	int tid;
+
+	lxm_authorized(n->m);
+	if (n->closing || ic->ic_state != IEEE80211_S_RUN || !n->caps.own_ba || !ieee80211_can_use_ampdu(ic, ni))
+		return;
+	for (tid = 0; tid < 8; tid++)
+		ieee80211_addba_request(ic, ni, ni->ni_qos_txseqs[tid], tid);
+}
+
+static void
+prep_run(void *a)
+{
+	struct lxn *n = a;
+
+	if (!n->closing && n->joined && n->ic.ic_state == IEEE80211_S_AUTH)
+		lxm_prepare(n->m, 0);
+}
+
 static void
 state_run(void *a)
 {
@@ -331,7 +364,11 @@ state_run(void *a)
 		n->rx_on = n->rx_off = n->rx_offl = n->tx_ask = n->tx_run = n->tx_off = n->tx_asked = 0;
 		memset(n->tx_not_before, 0, sizeof(n->tx_not_before));
 		n->heard = getuptime(), n->unheard = 0;
+		n->auths = 0;
 		e = lxm_join(n->m, &b);
+		break;
+	case IEEE80211_S_ASSOC:
+		lxm_prepare(n->m, 1);
 		break;
 	case IEEE80211_S_RUN:
 		bss(n, &b);
@@ -358,7 +395,7 @@ state_run(void *a)
 	}
 	(*n->newstate)(ic, to, arg);
 	if (to == IEEE80211_S_RUN && !(ic->ic_flags & IEEE80211_F_RSNON))
-		lxm_authorized(n->m);
+		open_for_data(n);
 	if_start(ifp);
 out:
 	splx(s);
@@ -454,7 +491,7 @@ keys_run(void *a)
 	if (!n->closing && ic->ic_state == IEEE80211_S_RUN && (n->have & want) == want) {
 		if (ni->ni_flags & IEEE80211_NODE_MFP)
 			ni->ni_flags |= IEEE80211_NODE_TXMGMTPROT;
-		lxm_authorized(n->m);
+		open_for_data(n);
 		ni->ni_port_valid = 1;
 		ieee80211_set_link_state(ic, LINK_STATE_UP);
 		ni->ni_assoc_fail = 0;
@@ -559,6 +596,8 @@ lxn_tx_ba(struct ieee80211com *ic, struct ieee80211_node *ni, uint8_t tid)
 {
 	struct lxn *n = (struct lxn *)ic;
 
+	if (n->caps.own_ba)
+		return (0);
 	if (tid >= 8 || !(n->tx_asked & (1 << tid)))
 		return (ENOTSUP);
 	n->tx_run |= 1 << tid;
@@ -571,7 +610,7 @@ lxn_tx_ba_stop(struct ieee80211com *ic, struct ieee80211_node *ni, uint8_t tid)
 {
 	struct lxn *n = (struct lxn *)ic;
 
-	if (tid >= 8)
+	if (tid >= 8 || n->caps.own_ba)
 		return;
 	n->tx_off |= 1 << tid;
 	n->tx_run &= ~(1 << tid);
@@ -581,7 +620,7 @@ lxn_tx_ba_stop(struct ieee80211com *ic, struct ieee80211_node *ni, uint8_t tid)
 void
 lxn_ba_wanted(struct lxn *n, int tid)
 {
-	if (tid >= 8 || !n->caps.ampdu || n->ic.ic_state != IEEE80211_S_RUN ||
+	if (tid >= 8 || !n->caps.ampdu || n->caps.own_ba || n->ic.ic_state != IEEE80211_S_RUN ||
 	    ((n->tx_ask | n->tx_asked) & (1 << tid)) || getuptime() < n->tx_not_before[tid] ||
 	    !(n->ic.ic_bss->ni_flags & IEEE80211_NODE_HT) || (n->have & HAVE_PAIRWISE) == 0 && (n->ic.ic_flags & IEEE80211_F_RSNON))
 		return;
@@ -640,8 +679,6 @@ ba_run(void *a)
 				break;
 			if (e == 0) {
 				n->tx_asked |= bit;
-				if (n->caps.own_ba)
-					continue;
 				e = ieee80211_addba_request(ic, ni, ssn, tid);
 				if_start(&ic->ic_if);
 			}
@@ -765,7 +802,7 @@ watch(void *a)
 			lxn_event(n, LXN_BEACONS);
 		/* an agreement that was not answered, or refused */
 		for (tid = 0; tid < 8; tid++)
-			if ((n->tx_asked & (1 << tid)) && !n->caps.own_ba && !(n->tx_run & (1 << tid)) &&
+			if ((n->tx_asked & (1 << tid)) && !(n->tx_run & (1 << tid)) &&
 			    ic->ic_bss->ni_tx_ba[tid].ba_state == IEEE80211_BA_INIT) {
 				n->tx_off |= 1 << tid;
 				add(n, &n->ba_task);
@@ -840,6 +877,10 @@ lxn_start(struct ifnet *ifp)
 				ieee80211_release_node(ic, ni);
 				continue;
 			}
+			/* WPA3 asks twice, and may have to ask again: each time the card has to stay a while longer */
+			if (ic->ic_state == IEEE80211_S_AUTH &&
+			    (mtod(m, struct ieee80211_frame *)->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_AUTH && n->auths++ > 0)
+				add(n, &n->prep_task);
 		} else {
 			if (ic->ic_state != IEEE80211_S_RUN || (ic->ic_xflags & IEEE80211_F_TX_MGMT_ONLY) || ifq_is_oactive(&ifp->if_snd))
 				break;
@@ -1038,6 +1079,7 @@ lxn_stop(struct lxn *n)
 	task_del(n->tq, &n->scan_task);
 	task_del(n->tq, &n->key_task);
 	task_del(n->tq, &n->ba_task);
+	task_del(n->tq, &n->prep_task);
 	task_del(n->tq, &n->update_task);
 	task_del(n->tq, &n->event_task);
 	splx(s);
@@ -1072,6 +1114,21 @@ again_run(void *a)
 	n->inside = NULL;
 	rw_exit(&n->lock);
 }
+
+/* The card is here again: as it was before. */
+static void
+back_run(void *a)
+{
+	struct lxn *n = a;
+	struct ifnet *ifp = &n->ic.ic_if;
+
+	rw_enter_write(&n->lock);
+	if (!n->gone && (ifp->if_flags & (IFF_UP | IFF_RUNNING)) == IFF_UP && lxn_init(n) != 0)
+		printf("%s: it does not work any more\n", ifp->if_xname);
+	rw_exit_write(&n->lock);
+}
+
+static void back_soon(void *a) { struct lxn *n = a; if (!n->gone) task_add(n->tq, &n->back_task); }
 
 static int
 lxn_ioctl(struct ifnet *ifp, u_long cmd, caddr_t data)
@@ -1166,13 +1223,69 @@ channels(struct lxn *n)
 	}
 }
 
+/*
+ * A driver starts its card anew (lx_pci_again()). The interface stays, with
+ * its addresses and with the network it is to join, and waits without a card.
+ */
+void
+lxn_park(struct lxn *n)
+{
+	n->generation++;
+	rw_enter_write(&n->lock);
+	n->gone = 1;
+	lxn_stop(n);
+	n->closing = 1;
+	rw_exit_write(&n->lock);
+	timeout_del(&n->back);
+	timeout_del(&n->scan_later);
+	taskq_barrier(n->tq);
+	n->ic.ic_if.if_softc = NULL;
+	n->m = NULL;
+	n->dev = NULL;
+}
+
+static struct lxn *
+take_back(struct lxm *m, struct device *dev, const struct lx_caps *c)
+{
+	struct lxn *n;
+
+	LIST_FOREACH(n, &all, link)
+		if (n->m == NULL && IEEE80211_ADDR_EQ(n->caps.addr, c->addr) && strcmp(n->ic.ic_if.if_xname, dev->dv_xname) == 0)
+			break;
+	if (n == NULL)
+		return (NULL);
+	rw_enter_write(&n->lock);
+	n->m = m;
+	n->dev = dev;
+	n->caps = *c;
+	n->ic.ic_if.if_softc = dev;
+	n->gone = 0;
+	rw_exit_write(&n->lock);
+	timeout_add_msec(&n->back, 100);	/* (the driver comes to its end first) */
+	return (n);
+}
+
+/* No driver has taken the card of those that wait. */
+void
+lxn_park_end(void)
+{
+	struct lxn *n, *next;
+
+	LIST_FOREACH_SAFE(n, &all, link, next)
+		if (n->m == NULL)
+			lxn_detach(n);
+}
+
 struct lxn *
 lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 {
-	struct lxn *n = malloc(sizeof(*n), M_DEVBUF, M_NOWAIT | M_ZERO);
+	struct lxn *n = take_back(m, dev, c);
 	struct ieee80211com *ic;
 	struct ifnet *ifp;
 
+	if (n != NULL)
+		return (n);
+	n = malloc(sizeof(*n), M_DEVBUF, M_NOWAIT | M_ZERO);
 	if (n == NULL)
 		return (NULL);
 	n->tq = taskq_create("lxwlan", 1, IPL_NET, 0);
@@ -1190,9 +1303,12 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	task_set(&n->scan_task, scan_done, n);
 	task_set(&n->key_task, keys_run, n);
 	task_set(&n->ba_task, ba_run, n);
+	task_set(&n->prep_task, prep_run, n);
 	task_set(&n->update_task, update_run, n);
 	task_set(&n->event_task, event_run, n);
 	task_set(&n->again_task, again_run, n);
+	task_set(&n->back_task, back_run, n);
+	timeout_set(&n->back, back_soon, n);
 	timeout_set(&n->scan_later, scan_again, n);
 	timeout_set(&n->watch, watch, n);
 
@@ -1204,7 +1320,9 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	if (c->mfp)
 		ic->ic_caps |= IEEE80211_C_MFP;
 	if (c->ampdu)
-		ic->ic_caps |= IEEE80211_C_TX_AMPDU | IEEE80211_C_ADDBA_DRIVER;	/* (lxn_ba_wanted(); an agreement that net80211 makes by itself is one the card knows nothing of) */
+		ic->ic_caps |= IEEE80211_C_TX_AMPDU | IEEE80211_C_ADDBA_DRIVER;	/* (lxn_ba_wanted() or open_for_data(); an agreement that net80211 makes by itself is one the card knows nothing of) */
+	if (c->own_ba)
+		ic->ic_caps |= IEEE80211_C_ADDBA_OFFLOAD;
 	if (c->ht != 0) {
 		ic->ic_htcaps = c->ht;
 		ic->ic_ampdu_params = c->ht_ampdu;
@@ -1274,6 +1392,7 @@ lxn_detach(struct lxn *n)
 	rw_exit_write(&n->lock);
 	timeout_del(&n->watch);
 	timeout_del(&n->scan_later);
+	timeout_del(&n->back);
 	taskq_destroy(n->tq);
 	ieee80211_ifdetach(ifp);
 	if_detach(ifp);

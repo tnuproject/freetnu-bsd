@@ -126,6 +126,8 @@ void		 skb_queue_splice_tail_init(struct sk_buff_head *, struct sk_buff_head *);
 #define skb_cloned(s)			false
 #define skb_header_cloned(s)		false
 #define skb_orphan(s)			do { } while (0)
+#define __skb_linearize(s)		skb_linearize(s)
+#define csum_unfold(n)			((__wsum)(n))
 #define skb_mark_for_recycle(s)		do { } while (0)
 #define skb_get_queue_mapping(s)	((s)->queue_mapping)
 #define skb_set_queue_mapping(s, q)	((s)->queue_mapping = (q))
@@ -255,6 +257,7 @@ static inline unsigned char *skb_transport_header(const struct sk_buff *s) { ret
 #define skb_frag_size(f)	((f)->size)
 #define skb_frag_off(f)		((f)->off)
 #define skb_frag_address(f)	((void *)((char *)(f)->va + (f)->off))
+#define skb_frag_dma_map(d, f, o, n, w)	dma_map_single(d, (char *)skb_frag_address(f) + (o), n, w)
 #define skb_frag_page(f)	((struct vm_page *)(f)->va)
 
 static inline void

@@ -11666,6 +11666,13 @@ iwx_intr_msix(void *arg)
 
 typedef void *iwx_match_t;
 
+#ifdef __FreeTNU__
+/* The same chips under other numbers (Linux: drivers/net/wireless/intel/iwlwifi/pcie/drv.c) */
+#define IWX_MA_2	0x2729		/* like PCI_PRODUCT_INTEL_WL_22500_14 */
+#define IWX_BZ_2	0xa840		/* like PCI_PRODUCT_INTEL_WL_22500_18 */
+#define IWX_BZ_3	0x4d40
+#endif
+
 static const struct pci_matchid iwx_devices[] = {
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_22500_1 },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_22500_2 },
@@ -11685,6 +11692,11 @@ static const struct pci_matchid iwx_devices[] = {
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_22500_16,},
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_22500_17,},
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_22500_18,},
+#ifdef __FreeTNU__
+	{ PCI_VENDOR_INTEL, IWX_MA_2 },
+	{ PCI_VENDOR_INTEL, IWX_BZ_2 },
+	{ PCI_VENDOR_INTEL, IWX_BZ_3 },
+#endif
 };
 
 
@@ -11701,6 +11713,9 @@ iwx_match(struct device *parent, iwx_match_t match __unused, void *aux)
 	if (!pci_matchbyid(pa, iwx_devices, nitems(iwx_devices)))
 		return 0;
 
+#ifdef __FreeTNU__
+	if (PCI_PRODUCT(pa->pa_id) != IWX_BZ_2 && PCI_PRODUCT(pa->pa_id) != IWX_BZ_3)
+#endif
 	if (PCI_PRODUCT(pa->pa_id) != PCI_PRODUCT_INTEL_WL_22500_18)
 		return 1;
 
@@ -12510,6 +12525,9 @@ iwx_attach(struct device *parent, struct device *self, void *aux)
 		sc->sc_imr_enabled = 1;
 		break;
 	case PCI_PRODUCT_INTEL_WL_22500_14:
+#ifdef __FreeTNU__
+	case IWX_MA_2:
+#endif
 		sc->sc_fwname = IWX_MA_B_GF_A_FW;
 		sc->sc_pnvm_name = IWX_MA_B_GF_A_PNVM;
 		sc->sc_device_family = IWX_DEVICE_FAMILY_AX210;
@@ -12521,6 +12539,10 @@ iwx_attach(struct device *parent, struct device *self, void *aux)
 		sc->sc_uhb_supported = 1;
 		break;
 	case PCI_PRODUCT_INTEL_WL_22500_18:
+#ifdef __FreeTNU__
+	case IWX_BZ_2:
+	case IWX_BZ_3:
+#endif
 		sc->sc_fwname = IWX_BZ_B_GF_A_FW;
 		sc->sc_pnvm_name = IWX_BZ_B_GF_A_PNVM;
 		sc->sc_device_family = IWX_DEVICE_FAMILY_BZ;

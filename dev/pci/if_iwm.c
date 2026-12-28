@@ -11610,6 +11610,13 @@ iwm_intr_msix(void *arg)
 
 typedef void *iwm_match_t;
 
+#ifdef __FreeTNU__
+/* The same chips under other numbers (Linux: drivers/net/wireless/intel/iwlwifi/pcie/drv.c) */
+#define IWM_9260_2	0x271b
+#define IWM_9260_3	0x271c
+#define IWM_9560_4	0x30dc
+#endif
+
 static const struct pci_matchid iwm_devices[] = {
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_3160_1 },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_3160_2 },
@@ -11627,6 +11634,13 @@ static const struct pci_matchid iwm_devices[] = {
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_9560_1 },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_9560_2 },
 	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_9560_3 },
+#ifdef __FreeTNU__
+	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_4165_1 },
+	{ PCI_VENDOR_INTEL, PCI_PRODUCT_INTEL_WL_4165_2 },
+	{ PCI_VENDOR_INTEL, IWM_9260_2 },
+	{ PCI_VENDOR_INTEL, IWM_9260_3 },
+	{ PCI_VENDOR_INTEL, IWM_9560_4 },
+#endif
 };
 
 int
@@ -11829,6 +11843,10 @@ iwm_attach(struct device *parent, struct device *self, void *aux)
 		break;
 	case PCI_PRODUCT_INTEL_WL_8260_1:
 	case PCI_PRODUCT_INTEL_WL_8260_2:
+#ifdef __FreeTNU__
+	case PCI_PRODUCT_INTEL_WL_4165_1:
+	case PCI_PRODUCT_INTEL_WL_4165_2:
+#endif
 		sc->sc_fwname = "iwm-8000C-36";
 		sc->host_interrupt_operation_mode = 0;
 		sc->sc_device_family = IWM_DEVICE_FAMILY_8000;
@@ -11845,6 +11863,10 @@ iwm_attach(struct device *parent, struct device *self, void *aux)
 		sc->nvm_type = IWM_NVM_EXT;
 		break;
 	case PCI_PRODUCT_INTEL_WL_9260_1:
+#ifdef __FreeTNU__
+	case IWM_9260_2:
+	case IWM_9260_3:
+#endif
 		sc->sc_fwname = "iwm-9260-46";
 		sc->host_interrupt_operation_mode = 0;
 		sc->sc_device_family = IWM_DEVICE_FAMILY_9000;
@@ -11855,6 +11877,9 @@ iwm_attach(struct device *parent, struct device *self, void *aux)
 	case PCI_PRODUCT_INTEL_WL_9560_1:
 	case PCI_PRODUCT_INTEL_WL_9560_2:
 	case PCI_PRODUCT_INTEL_WL_9560_3:
+#ifdef __FreeTNU__
+	case IWM_9560_4:
+#endif
 		sc->sc_fwname = "iwm-9000-46";
 		sc->host_interrupt_operation_mode = 0;
 		sc->sc_device_family = IWM_DEVICE_FAMILY_9000;
@@ -11866,6 +11891,11 @@ iwm_attach(struct device *parent, struct device *self, void *aux)
 			sc->sc_xtal_latency = 670;
 			sc->sc_extra_phy_config = IWM_FW_PHY_CFG_SHARED_CLK;
 		} else
+#ifdef __FreeTNU__
+		if (PCI_PRODUCT(pa->pa_id) == IWM_9560_4)
+			sc->sc_xtal_latency = 5820;
+		else
+#endif
 			sc->sc_xtal_latency = 650;
 		break;
 	default:

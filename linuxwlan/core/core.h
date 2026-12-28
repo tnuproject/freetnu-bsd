@@ -28,4 +28,6 @@ struct dev_pm_ops;
 int	lx_net_power(struct device *, const struct dev_pm_ops *, int);
 void	lxn_power(struct device *, int);
 
+extern int lx_starts_anew;	/* a driver goes, but only to come again */
+void	 lxn_park_end(void);
 #endif

@@ -7,6 +7,16 @@ dir rtw89 freebsd sys/contrib/dev/rtw89 -wow.c -lkpi_rtw89_pm.c
 # (left out: other buses than PCI, lamps, waking from sleep, what is only for testing)
 dir ath/ath10k freebsd sys/contrib/dev/athk/ath10k -ahb.c -sdio.c -sdio.h -snoc.c -snoc.h -qmi.c -qmi.h -qmi_wlfw_v01.c -qmi_wlfw_v01.h -leds.c -wow.c -testmode.c -spectral.c -thermal.c -coredump.c -debugfs_sta.c -trace.c -usb.c -usb.h -fwlog.c
 dir ath freebsd sys/contrib/dev/athk -trace.c -debug.c -testmode_i.h
+# Intel's cards of Wi-Fi 7 (families Bz, Sc and Dr with an FM, WH or PE radio), which only its operating mode "mld" runs; those before are iwm's and iwx's
+# (left out: mvm and the older families, debugfs, waking from sleep, lamps, Intel's management engine, what UEFI and ACPI say about the power, temperature, clocks, NAN)
+dir iwlwifi freebsd sys/contrib/dev/iwlwifi -iwl-debug.c -iwl-debug.h -iwl-devtrace.c -iwl-devtrace.h -iwl-phy-db.c -lkpi_iwlwifi_pm.c
+dir iwlwifi/cfg freebsd sys/contrib/dev/iwlwifi/cfg -7000.c -8000.c -9000.c -22000.c -ax210.c -rf-gf.c -rf-hr.c -rf-jf.c
+dir iwlwifi/fw freebsd sys/contrib/dev/iwlwifi/fw -acpi.c -dbg.c -debugfs.c -uefi.c
+dir iwlwifi/fw/api freebsd sys/contrib/dev/iwlwifi/fw/api
+dir iwlwifi/mei freebsd sys/contrib/dev/iwlwifi/mei
+dir iwlwifi/mld freebsd sys/contrib/dev/iwlwifi/mld -d3.c -debugfs.c -ftm-initiator.c -led.c -nan.c -ptp.c
+dir iwlwifi/pcie freebsd sys/contrib/dev/iwlwifi/pcie
+dir iwlwifi/pcie/gen1_2 freebsd sys/contrib/dev/iwlwifi/pcie/gen1_2
 # Linux 7.0, commit 028ef9c96e96197026887c0f092424679298aae8, and for mt76 Linux 7.4, commit 87b69755cfd30f028f8f8822a7f1ea88036f7d88
 from linux linux-wlan
 from linux74 linux-wlan-7.4

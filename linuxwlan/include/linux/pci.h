@@ -20,6 +20,7 @@
 struct pci_dev;
 struct pci_bus { unsigned char number; int domain_nr; struct pci_dev *self; };
 
+#define LX_VECTORS	4		/* of MSI-X, for one card */
 struct pci_dev {
 	union {
 		struct device	 dev;
@@ -33,7 +34,8 @@ struct pci_dev {
 	uint8_t			 revision;
 	uint32_t		 class;
 	unsigned int		 irq;
-	int			 msi_enabled, msix_enabled;
+	int			 msi_enabled, msix_enabled;	/* (the second: how many) */
+	struct { unsigned int irq; int entry; } vec[LX_VECTORS];
 	int			 saved_aspm;
 	struct {
 		bus_space_tag_t	 t;
@@ -127,10 +129,13 @@ int	lx_pci_register(struct pci_driver *);
 #define PCI_CAP_ID_PM		PCI_CAP_PWRMGMT
 #define PCI_CAP_ID_MSI		PCI_CAP_MSI
 #define PCI_EXP_DEVCAP		0x04
+#define  PCI_EXP_DEVCAP_FLR	0x10000000
 #define PCI_EXP_DEVCTL		0x08
+#define  PCI_EXP_DEVCTL_BCR_FLR	0x8000
 #define PCI_EXP_DEVCTL_READRQ	0x7000
 #define PCI_EXP_DEVCTL_RELAX_EN	0x0010
 #define PCI_EXP_LNKCAP		0x0c
+#define  PCI_EXP_DEVSTA_TRPND	0x0020
 #define PCI_EXP_LNKCTL		0x10
 #define PCI_EXP_LNKCTL_ASPMC	0x0003
 #define PCI_EXP_LNKCTL_ASPM_L0S	0x0001
@@ -141,6 +146,10 @@ int	lx_pci_register(struct pci_driver *);
 #define PCI_EXP_LNKCTL_CLKREQ_EN 0x0100
 #define PCI_EXP_LNKSTA		0x12
 #define PCI_EXP_LNKSTA_CLS	0x000f
+#define PCI_EXP_LNKSTA_CLS_2_5GB 1
+#define PCI_EXP_LNKSTA_CLS_5_0GB 2
+#define PCI_EXP_LNKSTA_CLS_8_0GB 3
+#define PCI_EXP_LNKSTA_CLS_16_0GB 4
 #define PCI_EXP_LNKSTA_NLW	0x03f0
 #define PCI_EXP_DEVCTL2		0x28
 #define PCI_EXP_DEVCTL2_COMP_TIMEOUT 0x000f
@@ -148,6 +157,11 @@ int	lx_pci_register(struct pci_driver *);
 #define PCI_EXP_DEVCTL2_LTR_EN	0x0400
 #define PCI_EXP_LNKCTL2		0x30
 #define PCI_EXP_LNKCTL2_TLS	0x000f
+#define PCI_EXT_CAP_ID_ERR	0x01
+#define PCI_ERR_ROOT_COMMAND	0x2c
+#define PCI_ERR_ROOT_ERR_SRC	0x34
+#define PCI_BASE_ADDRESS_0	0x10
+#define PCI_BASE_ADDRESS_MEM_TYPE_64 0x04
 #define PCI_EXT_CAP_ID_L1SS	0x1e
 #define PCI_L1SS_CTL1		0x08
 #define PCI_L1SS_CTL1_L1SS_MASK	0x0000000f
@@ -207,11 +221,15 @@ void __iomem * const *pcim_iomap_table(struct pci_dev *);
 #define pci_irq_vector(p, n)		((int)(p)->irq)
 #define pci_enable_msi(p)		(pci_alloc_irq_vectors(p, 1, 1, PCI_IRQ_MSI) < 0)
 #define pci_disable_msi(p)		pci_free_irq_vectors(p)
-#define pci_dev_msi_enabled(p)		((p)->msi_enabled)
+#define pci_dev_msi_enabled(p)		((p)->msi_enabled || (p)->msix_enabled)
+struct msix_entry { u32 vector; u16 entry; };
+int	pci_enable_msix_range(struct pci_dev *, struct msix_entry *, int, int);
+void	pci_disable_msix(struct pci_dev *);
 #define pci_msi_vec_count(p)		1
 #define pci_save_state(p)		0
 #define pci_restore_state(p)		do { } while (0)
 #define pci_enable_wake(p, s, e)	0
+#define pci_pme_capable(p, s)		false
 #define pci_wake_from_d3(p, e)		0
 #define pci_disable_link_state(p, s)	(pcie_aspm_off(p), 0)
 #define pci_choose_state(p, s)		(0)
@@ -222,9 +240,12 @@ void __iomem * const *pcim_iomap_table(struct pci_dev *);
 #define pci_match_id(l, p)		((p)->id)
 #define pci_get_device(v, d, f)		((struct pci_dev *)NULL)
 #define pci_dev_get(p)			(p)
+#define pci_assign_resource(p, b)	(-ENODEV)	/* (the firmware or the kernel has done it) */
+#define pcie_find_root_port(p)		pci_upstream_bridge(p)
+#define pci_device_is_present(p)	({ u16 v_; pci_read_config_word(p, 0, &v_); v_ != 0xffff; })
 #define pci_dev_put(p)			do { } while (0)
 #define pci_channel_offline(p)		0
-#define pci_reset_function(p)		(-ENOTTY)
+int	pci_reset_function(struct pci_dev *);
 #define pci_stop_and_remove_bus_device_locked(p) do { } while (0)
 #define pci_lock_rescan_remove()	do { } while (0)
 #define pci_unlock_rescan_remove()	do { } while (0)

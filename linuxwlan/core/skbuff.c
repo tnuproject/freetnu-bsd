@@ -84,6 +84,10 @@ lx_frag_free(void *v)
 
 	if (v == NULL)
 		return;
+	if (((vaddr_t)v & PAGE_MASK) == 0) {
+		lx_page_put(v);		/* (a page of core/page.c) */
+		return;
+	}
 	KASSERT(p[1] == FRAG_MAGIC);
 	p[1] = 0;
 	data_put(p, p[0]);
