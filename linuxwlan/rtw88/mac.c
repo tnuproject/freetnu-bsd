@@ -72,6 +72,12 @@ static int rtw_mac_pre_system_cfg(struct rtw_dev *rtwdev)
 			rtw_write8(rtwdev, REG_LDO_SWR_CTRL, LDO_SEL);
 		else
 			rtw_write8(rtwdev, REG_LDO_SWR_CTRL, SPS_SEL);
+#ifdef __FreeTNU__
+		/* the 8192E without LDO: the voltage of its 1.2 V */
+		if (rtwdev->chip->id == RTW_CHIP_TYPE_8192E &&
+		    !(rtw_read32(rtwdev, REG_SYS_CFG1) & BIT_LDO))
+			rtw_write32_mask(rtwdev, 0x14, GENMASK(23, 20), 5);
+#endif
 		return 0;
 	}
 
@@ -290,6 +296,10 @@ static int rtw_mac_power_switch(struct rtw_dev *rtwdev, bool pwr_on)
 
 	if (rtw_read8(rtwdev, REG_CR) == 0xea)
 		cur_pwr = false;
+#ifdef __FreeTNU__
+	else if (chip->id == RTW_CHIP_TYPE_8192E && !rtw_read8(rtwdev, REG_CR))
+		cur_pwr = false;	/* (it may also say nothing) */
+#endif
 	else if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB &&
 		 chip->id != RTW_CHIP_TYPE_8814A &&
 		 (rtw_read8(rtwdev, REG_SYS_STATUS1 + 1) & BIT(0)))

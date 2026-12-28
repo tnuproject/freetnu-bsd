@@ -265,6 +265,11 @@ int rtw88xxa_read_efuse(struct rtw_dev *rtwdev, u8 *log_map)
 			ether_addr_copy(efuse->addr, map->rtw8812au.mac_addr);
 		break;
 	case RTW_HCI_TYPE_PCIE:
+#ifdef __FreeTNU__
+		/* own/rtw88/rings.c */
+		ether_addr_copy(efuse->addr, log_map + 0xd0);
+		break;
+#endif
 	case RTW_HCI_TYPE_SDIO:
 	default:
 		/* unsupported now */
@@ -512,7 +517,8 @@ static int rtw88xxau_init_queue_priority(struct rtw_dev *rtwdev)
 static void rtw88xxa_init_wmac_setting(struct rtw_dev *rtwdev)
 {
 	rtw_write16(rtwdev, REG_RXFLTMAP0, 0xffff);
-	rtw_write16(rtwdev, REG_RXFLTMAP1, 0x0400);
+	rtwdev->hal.rxfltmap1 = 0x0400;
+	rtw_write16(rtwdev, REG_RXFLTMAP1, rtwdev->hal.rxfltmap1);
 	rtw_write16(rtwdev, REG_RXFLTMAP2, 0xffff);
 
 	rtw_write32(rtwdev, REG_MAR, 0xffffffff);
@@ -575,6 +581,11 @@ static void rtw88xxa_phy_bb_config(struct rtw_dev *rtwdev)
 
 	/* power on BB/RF domain */
 	val8 = rtw_read8(rtwdev, REG_SYS_FUNC_EN);
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_PCIE)
+		val8 |= BIT_FEN_PCIEA;
+	else
+#endif
 	val8 |= BIT_FEN_USBA;
 	rtw_write8(rtwdev, REG_SYS_FUNC_EN, val8);
 
@@ -697,11 +708,24 @@ static void rtw88xxa_pwrtrack_init(struct rtw_dev *rtwdev)
 	dm_info->thermal_meter_k = rtwdev->efuse.thermal_meter_k;
 }
 
+#ifdef __FreeTNU__
+/* The same chips behind PCI (own/rtw88/rings.c) have none of USB's registers. */
+static enum usb_device_speed rtw88xxa_usb_speed(struct rtw_dev *rtwdev)
+{
+	return rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB ?
+	       rtw_get_usb_priv(rtwdev)->udev->speed : USB_SPEED_UNKNOWN;
+}
+
+#endif
 void rtw88xxa_power_off(struct rtw_dev *rtwdev,
 			const struct rtw_pwr_seq_cmd *const *enter_lps_flow)
 {
+#ifdef __FreeTNU__
+	enum usb_device_speed speed = rtw88xxa_usb_speed(rtwdev);
+#else
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
 	enum usb_device_speed speed = rtwusb->udev->speed;
+#endif
 	u16 ori_fsmc0;
 	u8 reg_cr;
 
@@ -1005,7 +1029,9 @@ static void rtw88xxa_switch_band(struct rtw_dev *rtwdev, u8 new_band, u8 bw)
 
 int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 {
+#ifndef __FreeTNU__
 	struct rtw_usb *rtwusb = rtw_get_usb_priv(rtwdev);
+#endif
 	const struct rtw_chip_info *chip = rtwdev->chip;
 	struct rtw_efuse *efuse = &rtwdev->efuse;
 	struct rtw_hal *hal = &rtwdev->hal;
@@ -1108,6 +1134,9 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 	rtw_write8_set(rtwdev, REG_FWHW_TXQ_CTRL, BIT(7));
 	rtw_write8(rtwdev, REG_ACKTO, 0x80);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB)
+#endif
 	rtw88xxau_tx_aggregation(rtwdev);
 
 	rtw88xxa_init_beacon_parameters(rtwdev);
@@ -1115,12 +1144,18 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 
 	rtw_hci_interface_cfg(rtwdev);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB) {
+#endif
 	/* usb3 rx interval */
 	rtw_write8(rtwdev, REG_USB3_RXITV, 0x01);
 
 	/* burst length=4, set 0x3400 for burst length=2 */
 	rtw_write16(rtwdev, REG_RXDMA_STATUS, 0x7400);
 	rtw_write8(rtwdev, REG_RXDMA_STATUS + 1, 0xf5);
+#ifdef __FreeTNU__
+	}
+#endif
 
 	/* 0x456 = 0x70, sugguested by Zhilin */
 	if (chip->id == RTW_CHIP_TYPE_8821A)
@@ -1132,7 +1167,11 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 	rtw_write8(rtwdev, REG_USTIME_TSF, 0x50);
 	rtw_write8(rtwdev, REG_USTIME_EDCA, 0x50);
 
+#ifdef __FreeTNU__
+	if (rtw88xxa_usb_speed(rtwdev) == USB_SPEED_SUPER)
+#else
 	if (rtwusb->udev->speed == USB_SPEED_SUPER)
+#endif
 		/* Disable U1/U2 Mode to avoid 2.5G spur in USB3.0. */
 		rtw_write8_clr(rtwdev, REG_USB_MOD, BIT(4) | BIT(3));
 
@@ -1207,11 +1246,17 @@ int rtw88xxa_power_on(struct rtw_dev *rtwdev)
 
 	rtw_write16(rtwdev, REG_TX_RPT_TIME, 0x3df0);
 
+#ifdef __FreeTNU__
+	if (rtw_hci_type(rtwdev) == RTW_HCI_TYPE_USB) {
+#endif
 	/* Reset USB mode switch setting */
 	rtw_write8(rtwdev, REG_SYS_SDIO_CTRL, 0x0);
 	rtw_write8(rtwdev, REG_ACLK_MON, 0x0);
 
 	rtw_write8(rtwdev, REG_USB_HRPWM, 0);
+#ifdef __FreeTNU__
+	}
+#endif
 
 	/* ack for xmit mgmt frames. */
 	rtw_write32_set(rtwdev, REG_FWHW_TXQ_CTRL, BIT(12));
@@ -1945,44 +1990,6 @@ iqk:
 		do_iqk(rtwdev);
 }
 EXPORT_SYMBOL(rtw88xxa_phy_pwrtrack);
-
-void rtw88xxa_phy_cck_pd_set(struct rtw_dev *rtwdev, u8 new_lvl)
-{
-	static const u8 pd[CCK_PD_LV_MAX] = {0x40, 0x83, 0xcd, 0xdd, 0xed};
-	struct rtw_dm_info *dm_info = &rtwdev->dm_info;
-
-	/* Override rtw_phy_cck_pd_lv_link(). It implements something
-	 * like type 2/3/4. We need type 1 here.
-	 */
-	if (rtw_is_assoc(rtwdev)) {
-		if (dm_info->min_rssi > 60) {
-			new_lvl = CCK_PD_LV3;
-		} else if (dm_info->min_rssi > 35) {
-			new_lvl = CCK_PD_LV2;
-		} else if (dm_info->min_rssi > 20) {
-			if (dm_info->cck_fa_avg > 500)
-				new_lvl = CCK_PD_LV2;
-			else if (dm_info->cck_fa_avg < 250)
-				new_lvl = CCK_PD_LV1;
-			else
-				return;
-		} else {
-			new_lvl = CCK_PD_LV1;
-		}
-	}
-
-	rtw_dbg(rtwdev, RTW_DBG_PHY, "lv: (%d) -> (%d)\n",
-		dm_info->cck_pd_lv[RTW_CHANNEL_WIDTH_20][RF_PATH_A], new_lvl);
-
-	if (dm_info->cck_pd_lv[RTW_CHANNEL_WIDTH_20][RF_PATH_A] == new_lvl)
-		return;
-
-	dm_info->cck_fa_avg = CCK_FA_AVG_RESET;
-	dm_info->cck_pd_lv[RTW_CHANNEL_WIDTH_20][RF_PATH_A] = new_lvl;
-
-	rtw_write8(rtwdev, REG_CCK_PD_TH, pd[new_lvl]);
-}
-EXPORT_SYMBOL(rtw88xxa_phy_cck_pd_set);
 
 MODULE_AUTHOR("Realtek Corporation");
 MODULE_DESCRIPTION("Realtek 802.11ac wireless 8821a/8811a/8812a common code");
