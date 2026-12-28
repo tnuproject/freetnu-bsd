@@ -1006,8 +1006,20 @@ iwm_read_firmware(struct iwm_softc *sc)
 			break;
 
 		default:
+#ifdef __FreeTNU__
+			/*
+			 * Newer builds of the same image carry sections that
+			 * only tell the driver more (0x42 and 0x43 in the
+			 * 7265D, 8000C and 8265 ones); Intel's own driver
+			 * passes over what it does not know, too.
+			 */
+			DPRINTF(("%s: firmware section type 0x%x ignored\n",
+			    DEVNAME(sc), tlv_type));
+			break;
+#else
 			err = EINVAL;
 			goto parse_out;
+#endif
 		}
 
 		/*
