@@ -358,7 +358,7 @@ static const struct pci_matchid bwfm_pci_devices[] = {
 	{ PCI_VENDOR_BROADCOM, 0x43ef },	/* BCM4359 */
 	{ PCI_VENDOR_BROADCOM, 0x4415 },	/* BCM43596 */
 	{ PCI_VENDOR_BROADCOM, 0x4464 },	/* BCM4364 */
-	{ PCI_VENDOR_BROADCOM, 0x4365 },	/* BCM4365 */
+	{ PCI_VENDOR_BROADCOM, 0x4365 },	/* BCM4365, see the match */
 	{ PCI_VENDOR_BROADCOM, 0x43ca },
 	{ PCI_VENDOR_BROADCOM, 0x43cb },
 	{ PCI_VENDOR_BROADCOM, 0x43cc },
@@ -373,6 +373,16 @@ static const struct pci_matchid bwfm_pci_devices[] = {
 int
 bwfm_pci_match(struct device *parent, void *match, void *aux)
 {
+#ifdef __FreeTNU__
+	struct pci_attach_args *pa = aux;
+
+	/* laptops have a BCM43142 with this number, which is no such card */
+	if (PCI_VENDOR(pa->pa_id) == PCI_VENDOR_BROADCOM &&
+	    PCI_PRODUCT(pa->pa_id) == 0x4365 &&
+	    pci_conf_read(pa->pa_pc, pa->pa_tag, PCI_SUBSYS_ID_REG) !=
+	    0x436514e4)
+		return (0);
+#endif
 	return (pci_matchbyid(aux, bwfm_pci_devices,
 	    nitems(bwfm_pci_devices)));
 }

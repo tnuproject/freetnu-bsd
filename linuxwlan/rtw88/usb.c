@@ -69,8 +69,8 @@ static void rtw_usb_reg_sec(struct rtw_dev *rtwdev, u32 addr, __le32 *data)
 		rtw_err(rtwdev, "%s: reg 0x%x, usb write %u fail, status: %d\n",
 			__func__, t_reg, t_len, status);
 }
-
 #ifdef __FreeTNU__
+
 /*
  * Where a register is. The RTL8710B has its first 256 at 0x8000, and the one
  * of the firmware's download sixteen further.

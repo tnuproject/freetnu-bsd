@@ -20,12 +20,12 @@ from linux linux-wlan
 from linux74 linux-wlan v7.4
 # (left out: the USB cards, for which OpenBSD has a driver, and what ath10k is without)
 dir ath/ath9k linux drivers/net/wireless/ath/ath9k -ahb.c -ath9k_pci_owl_loader.c -hif_usb.c -htc_drv_beacon.c -htc_drv_debug.c -htc_drv_gpio.c -htc_drv_init.c -htc_drv_main.c -htc_drv_txrx.c -htc_hst.c -wmi.c -rng.c -tx99.c -wow.c -ar9003_wow.c -debug.c -debug_sta.c -common-debug.c -common-spectral.c -dfs.c -dfs_debug.c -dynack.c
-# (left out: what ACPI says about the power, for which nobody asks; the USB side of mt7615 and most of mt76x0, which are under the GPL alone: own/mt76 has ours for mt76x0; mt7915 and mt7996, for access points; SDIO, boards without PCI, tracing, what is only for testing or debugging, NAN)
+# (left out: what ACPI says about the power, for which nobody asks; a file of the USB side of mt7615 and most of mt76x0, which are under the GPL alone: own/mt76 has ours; mt7915 and mt7996, for access points; SDIO, boards without PCI, tracing, what is only for testing or debugging, NAN)
 dir mt76 linux74 drivers/net/wireless/mediatek/mt76 -debugfs.c -testmode.c -sdio.c -sdio.h -sdio_txrx.c -trace.c -usb_trace.c -mt76x02_trace.c -mt76x02_debugfs.c -mt792x_trace.c -mt792x_debugfs.c -npu.c -mt792x_acpi_sar.c -wed.c
 dir mt76/mt76x2 linux74 drivers/net/wireless/mediatek/mt76/mt76x2
 dir mt76/mt76x0 linux74 drivers/net/wireless/mediatek/mt76/mt76x0 -eeprom.c -eeprom.h -init.c -initvals.h -initvals_init.h -initvals_phy.h -main.c -mcu.h -mt76x0.h -phy.c -phy.h -usb.c
 dir mt76/mt7603 linux74 drivers/net/wireless/mediatek/mt76/mt7603 -debugfs.c -soc.c
-dir mt76/mt7615 linux74 drivers/net/wireless/mediatek/mt76/mt7615 -debugfs.c -sdio.c -sdio_mcu.c -usb.c -usb_mcu.c -usb_sdio.c -soc.c -testmode.c -trace.c
+dir mt76/mt7615 linux74 drivers/net/wireless/mediatek/mt76/mt7615 -debugfs.c -sdio.c -sdio_mcu.c -usb_mcu.c -soc.c -testmode.c -trace.c
 dir mt76/mt7921 linux74 drivers/net/wireless/mediatek/mt76/mt7921 -debugfs.c -sdio.c -sdio_mac.c -sdio_mcu.c -testmode.c
 dir mt76/mt7925 linux74 drivers/net/wireless/mediatek/mt76/mt7925 -debugfs.c -testmode.c -nan.c
 # (left out: lamps, which are under the GPL alone; what debugfs shows and tracing. The bus below it, bcma, is under the GPL too: own/brcmsmac is ours)
