@@ -161,7 +161,6 @@ static int virtio_gpu_resource_create_ioctl(struct drm_device *dev, void *data,
 	ret = virtio_gpu_alive(vgdev, file->driver_priv);
 	if (ret)
 		return ret;
-	params.acct = ((struct virtio_gpu_fpriv *)file->driver_priv)->acct;
 	if (vgdev->has_virgl_3d) {
 #else
 	struct virtio_gpu_object_params params = { 0 };
@@ -198,9 +197,16 @@ static int virtio_gpu_resource_create_ioctl(struct drm_device *dev, void *data,
 	if (params.size == 0)
 		params.size = PAGE_SIZE;
 
+#ifdef __FreeTNU__
+	fence = virtio_gpu_fence_turn(vgdev, file->driver_priv,
+				      vgdev->fence_drv.context, 0, 0);
+	if (IS_ERR(fence))
+		return PTR_ERR(fence);
+#else
 	fence = virtio_gpu_fence_alloc(vgdev, vgdev->fence_drv.context, 0);
 	if (!fence)
 		return -ENOMEM;
+#endif
 	ret = virtio_gpu_object_create(vgdev, &params, &qobj, fence);
 	dma_fence_put(&fence->f);
 	if (ret < 0)
@@ -286,9 +292,21 @@ static int virtio_gpu_transfer_from_host_ioctl(struct drm_device *dev,
 		goto err_put_free;
 	}
 
+#ifdef __FreeTNU__
+	fence = virtio_gpu_fence_turn(vgdev, vfpriv, vgdev->fence_drv.context,
+				      0, 0);
+	if (IS_ERR(fence)) {
+		ret = PTR_ERR(fence);
+		goto err_put_free;
+	}
+	ret = virtio_gpu_array_lock_resv(objs);
+	if (ret != 0)
+		goto err_put_fence;
+#else
 	ret = virtio_gpu_array_lock_resv(objs);
 	if (ret != 0)
 		goto err_put_free;
+#endif
 
 	if (virtio_gpu_is_shmem(bo) && virtio_gpu_use_dma_api(vgdev->vdev)) {
 		/*
@@ -311,11 +329,13 @@ static int virtio_gpu_transfer_from_host_ioctl(struct drm_device *dev,
 		}
 	}
 
+#ifndef __FreeTNU__
 	fence = virtio_gpu_fence_alloc(vgdev, vgdev->fence_drv.context, 0);
 	if (!fence) {
 		ret = -ENOMEM;
 		goto err_unlock;
 	}
+#endif
 
 	virtio_gpu_cmd_transfer_from_host_3d
 		(vgdev, vfpriv->ctx_id, offset, args->level, args->stride,
@@ -326,6 +346,10 @@ static int virtio_gpu_transfer_from_host_ioctl(struct drm_device *dev,
 
 err_unlock:
 	virtio_gpu_array_unlock_resv(objs);
+#ifdef __FreeTNU__
+err_put_fence:
+	dma_fence_put(&fence->f);
+#endif
 err_put_free:
 	virtio_gpu_array_put_free(objs);
 	return ret;
@@ -376,9 +400,21 @@ static int virtio_gpu_transfer_to_host_ioctl(struct drm_device *dev, void *data,
 			goto err_put_free;
 		}
 
+#ifdef __FreeTNU__
+		fence = virtio_gpu_fence_turn(vgdev, vfpriv,
+					      vgdev->fence_drv.context, 0, 0);
+		if (IS_ERR(fence)) {
+			ret = PTR_ERR(fence);
+			goto err_put_free;
+		}
+		ret = virtio_gpu_array_lock_resv(objs);
+		if (ret != 0)
+			goto err_put_fence;
+#else
 		ret = virtio_gpu_array_lock_resv(objs);
 		if (ret != 0)
 			goto err_put_free;
+#endif
 
 		/*
 		 * A transfer the other way may have queued without yet syncing
@@ -402,11 +438,13 @@ static int virtio_gpu_transfer_to_host_ioctl(struct drm_device *dev, void *data,
 			}
 		}
 
+#ifndef __FreeTNU__
 		ret = -ENOMEM;
 		fence = virtio_gpu_fence_alloc(vgdev, vgdev->fence_drv.context,
 					       0);
 		if (!fence)
 			goto err_unlock;
+#endif
 
 		virtio_gpu_cmd_transfer_to_host_3d
 			(vgdev,
@@ -420,6 +458,10 @@ static int virtio_gpu_transfer_to_host_ioctl(struct drm_device *dev, void *data,
 
 err_unlock:
 	virtio_gpu_array_unlock_resv(objs);
+#ifdef __FreeTNU__
+err_put_fence:
+	dma_fence_put(&fence->f);
+#endif
 err_put_free:
 	virtio_gpu_array_put_free(objs);
 	return ret;
@@ -494,6 +536,11 @@ static int virtio_gpu_get_caps_ioctl(struct drm_device *dev,
 		if (cache_ent->id == args->cap_set_id &&
 		    cache_ent->version == args->cap_set_ver) {
 			spin_unlock(&vgdev->display_info_lock);
+#ifdef __FreeTNU__
+			if (atomic_read(&cache_ent->is_valid) < 0)
+				virtio_gpu_cmd_get_capset_again(vgdev,
+								cache_ent);
+#endif
 			goto copy_exit;
 		}
 	}
@@ -586,7 +633,6 @@ static int verify_blob(struct virtio_gpu_device *vgdev,
 	if (rc_blob->size == 0 || rc_blob->size > VIRTGPU_MAX_BLOB ||
 	    rc_blob->cmd_size > VIRTGPU_MAX_BLOB_CMD)
 		return -EINVAL;
-	params->acct = vfpriv->acct;
 #endif
 	params->blob_mem = rc_blob->blob_mem;
 	params->size = rc_blob->size;

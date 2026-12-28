@@ -404,9 +404,16 @@ static int virtio_gpu_init_submit(struct virtio_gpu_submit *submit,
 	    exbuf->num_out_syncobjs ||
 	    exbuf->num_bo_handles ||
 	    drm_fence_event) {
+#ifdef __FreeTNU__
+		out_fence = virtio_gpu_fence_turn(vgdev, vfpriv, fence_ctx,
+						  ring_idx, exbuf->size);
+		if (IS_ERR(out_fence))
+			return PTR_ERR(out_fence);
+#else
 		out_fence = virtio_gpu_fence_alloc(vgdev, fence_ctx, ring_idx);
 		if (!out_fence)
 			return -ENOMEM;
+#endif
 	} else {
 		out_fence = NULL;
 	}

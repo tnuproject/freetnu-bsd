@@ -244,6 +244,60 @@ stop(struct virtio_gpu_device *vgdev)
 	wake_up_all(&vgdev->resp_wq);
 }
 
+/* What was asked ends as failed. False: it does not say that it was reset. */
+static bool
+reset(struct virtio_gpu_device *vgdev)
+{
+	struct virtio_device *v = vgdev->vdev;
+
+	stop(vgdev);
+	if (virtio_reset_device(v))
+		return (true);
+	/* it can at least not reach our memory by itself any more */
+	pci_conf_write(v->pa->pa_pc, v->pa->pa_tag, PCI_COMMAND_STATUS_REG,
+	    pci_conf_read(v->pa->pa_pc, v->pa->pa_tag,
+	    PCI_COMMAND_STATUS_REG) & 0xffff & ~PCI_COMMAND_MASTER_ENABLE);
+	return (false);
+}
+
+/* what waited for the device to let go of it */
+static void
+free_zombies(struct virtio_gpu_device *vgdev)
+{
+	struct virtio_gpu_object *bo;
+	struct list_head old;
+
+	INIT_LIST_HEAD(&old);
+	list_splice_init(&vgdev->zombies, &old);
+	while (!list_empty(&old)) {
+		bo = list_first_entry(&old, struct virtio_gpu_object, all);
+		if (virtio_gpu_is_vram(bo))
+			virtio_gpu_vram_forget(vgdev, bo);
+		virtio_gpu_cleanup_object(bo);
+	}
+}
+
+/*
+ * The device is not started again. If it was reset for certain (`off'), what
+ * programs close is theirs no longer and the kernel's again; otherwise it may
+ * still write to that memory, which is lost then.
+ */
+static void
+give_up(struct virtio_gpu_device *vgdev, bool off)
+{
+	struct virtio_gpu_object *bo;
+
+	vgdev->lost = true;
+	vgdev->off = off;
+	virtio_gpu_reclaim_vbufs(vgdev);
+	if (!off)
+		return;
+	list_for_each_entry(bo, &vgdev->objects, all)
+		if (virtio_gpu_is_vram(bo))
+			virtio_gpu_vram_forget(vgdev, bo);
+	free_zombies(vgdev);
+}
+
 /*
  * Reset the device and tell it everything again. `display': also what is on
  * the screens (after a suspend DRM does that).
@@ -254,25 +308,15 @@ start_again(struct virtio_gpu_device *vgdev, bool display)
 	struct virtio_device *v = vgdev->vdev;
 	struct drm_device *dev = vgdev->ddev;
 	struct drm_atomic_state *state = NULL;
-	struct virtio_gpu_object *bo;
-	struct list_head old;
 	u64 features = v->features;
 	bool good;
 
-	stop(vgdev);
-	good = virtio_reset_device(v);
-	if (!good) {
-		/* it can at least not reach our memory any more */
-		pci_conf_write(v->pa->pa_pc, v->pa->pa_tag,
-		    PCI_COMMAND_STATUS_REG, pci_conf_read(v->pa->pa_pc,
-		    v->pa->pa_tag, PCI_COMMAND_STATUS_REG) & 0xffff &
-		    ~PCI_COMMAND_MASTER_ENABLE);
-	}
-	virtio_gpu_reclaim_vbufs(vgdev);
-	if (!good) {
-		vgdev->lost = true;
+	if (!reset(vgdev)) {
+		give_up(vgdev, false);
 		return (false);
 	}
+	vgdev->restarter = curproc;
+	virtio_gpu_reclaim_vbufs(vgdev);
 	/* (this ends commits under way: what they ask goes nowhere) */
 	if (display && drm_drv_uses_atomic_modeset(dev)) {
 		state = drm_atomic_helper_suspend(dev);
@@ -285,24 +329,9 @@ start_again(struct virtio_gpu_device *vgdev, bool display)
 	    virtio_restart_vqs(v) == 0;
 	if (good) {
 		virtio_device_ready(v);
-		vgdev->vqs_released = false;
-	} else {
-		virtio_reset_device(v);
-		v->broken = vgdev->lost = true;
-	}
-	vgdev->resetting = false;
-	vgdev->silent = 0;
-
-	/* what waited for the device to let go of it */
-	INIT_LIST_HEAD(&old);
-	list_splice_init(&vgdev->zombies, &old);
-	while (!list_empty(&old)) {
-		bo = list_first_entry(&old, struct virtio_gpu_object, all);
-		if (virtio_gpu_is_vram(bo))
-			virtio_gpu_vram_forget(vgdev, bo);
-		virtio_gpu_cleanup_object(bo);
-	}
-	if (good) {
+		vgdev->vqs_released = vgdev->resetting = false;
+		vgdev->silent = vgdev->cursor_silent = 0;
+		free_zombies(vgdev);
 		remake_all(vgdev);
 		if (vgdev->num_scanouts > 0) {
 			if (vgdev->has_edid)
@@ -310,10 +339,76 @@ start_again(struct virtio_gpu_device *vgdev, bool display)
 			virtio_gpu_cmd_get_display_info(vgdev);
 			virtio_gpu_notify(vgdev);
 		}
-	}
+	} else
+		give_up(vgdev, reset(vgdev));
 	if (state != NULL && drm_atomic_helper_resume(dev, state) != 0)
 		printf("%s: the picture does not come back\n", v->name);
+	vgdev->restarter = NULL;
 	return (good);
+}
+
+static bool
+idle(struct virtqueue *vq)
+{
+	return (vq->num_free == virtqueue_max_pieces(vq));
+}
+
+/*
+ * One more look at a device that owes an answer. True: it is dead. A host
+ * that only has requests with a fence may have long work to do, and says so
+ * when it is asked. What is asked without a fence it does in the order it
+ * comes: one that is still open when a later one was answered is forgotten.
+ */
+static bool
+dead(struct virtio_gpu_device *vgdev)
+{
+	struct virtio_gpu_vbuffer *old;
+
+	vgdev->looks++;
+	if (idle(vgdev->ctrlq.vq) || vgdev->answered != vgdev->answered_before)
+		vgdev->silent = 0;
+	else
+		vgdev->silent++;
+	vgdev->answered_before = vgdev->answered;
+	if (idle(vgdev->cursorq.vq) ||
+	    vgdev->cursor_answered != vgdev->cursor_answered_before)
+		vgdev->cursor_silent = 0;
+	else
+		vgdev->cursor_silent++;
+	vgdev->cursor_answered_before = vgdev->cursor_answered;
+
+	if (vgdev->cursor_silent >= vgdev->patience)
+		return (true);
+	if (list_empty(&vgdev->plain)) {
+		if (vgdev->silent > vgdev->patience / 4)
+			virtio_gpu_cmd_ask(vgdev);
+		/* (without memory it was not asked) */
+		return (list_empty(&vgdev->plain) &&
+		    vgdev->silent >= vgdev->patience);
+	}
+	old = list_first_entry(&vgdev->plain, struct virtio_gpu_vbuffer, list);
+	return (vgdev->looks - old->sent >= vgdev->patience &&
+	    (vgdev->silent >= vgdev->patience ||
+	    (int32_t)(vgdev->newest - old->seqno) > 0));
+}
+
+/*
+ * There may be more to tell a host that was just reset than it has room for.
+ * Whoever does that has to see for himself that it is dead: the watch waits
+ * for him. The next watch resets it again.
+ */
+void
+virtio_gpu_watch_waiting(struct virtio_gpu_device *vgdev)
+{
+	if (vgdev->restarter != curproc || vgdev->resetting)
+		return;
+	queue_work(vgdev->answers, &vgdev->ctrlq.dequeue_work);
+	queue_work(vgdev->answers, &vgdev->cursorq.dequeue_work);
+	if (dead(vgdev)) {
+		vgdev->vdev->why = "does not answer";
+		vgdev->vdev->broken = true;
+		virtio_gpu_watch(vgdev, HZ);
+	}
 }
 
 /*
@@ -332,23 +427,21 @@ watch(struct work_struct *work)
 	uint64_t now;
 
 	vgdev->watched = false;
+	if (vgdev->restarter != NULL) {
+		/* (after a suspend: that is not done here) */
+		virtio_gpu_watch(vgdev, HZ);
+		return;
+	}
 	if (vgdev->vqs_released || vgdev->lost || sc->asleep)
 		return;
 	if (v->broken)
 		why = v->why;
 	else if (virtio_needs_reset(v))
 		why = "asks for a reset";
-	else if (vgdev->ctrlq.vq->num_free ==
-	    virtqueue_max_pieces(vgdev->ctrlq.vq) &&
-	    vgdev->cursorq.vq->num_free ==
-	    virtqueue_max_pieces(vgdev->cursorq.vq)) {
-		vgdev->silent = 0;
-		return;
-	} else if (vgdev->answered != vgdev->answered_before) {
-		vgdev->answered_before = vgdev->answered;
-		vgdev->silent = 0;
-	} else if (++vgdev->silent >= vgdev->patience)
+	else if (dead(vgdev))
 		why = "does not answer";
+	else if (idle(vgdev->ctrlq.vq) && idle(vgdev->cursorq.vq))
+		return;
 	if (why == NULL) {
 		queue_work(vgdev->answers, &vgdev->ctrlq.dequeue_work);
 		queue_work(vgdev->answers, &vgdev->cursorq.dequeue_work);
@@ -363,10 +456,7 @@ watch(struct work_struct *work)
 	if (++sc->tries > RESTARTS) {
 		printf("%s: the host %s again: the display stops\n", v->name,
 		    why);
-		stop(vgdev);
-		vgdev->lost = true;
-		virtio_reset_device(v);
-		virtio_gpu_reclaim_vbufs(vgdev);
+		give_up(vgdev, reset(vgdev));
 		return;
 	}
 	printf("%s: the host %s: the device is started again%s\n", v->name,
@@ -389,7 +479,7 @@ virtio_gpu_watch(struct virtio_gpu_device *vgdev, int ticks)
 	if (vgdev->watched && ticks > 0)
 		return;
 	vgdev->watched = true;
-	schedule_delayed_work(&vgdev->watch, ticks);
+	queue_delayed_work(vgdev->watcher, &vgdev->watch, ticks);
 }
 
 /* ---- attaching ---- */
@@ -531,8 +621,7 @@ virtio_gpu_activate(struct device *self, int act)
 			error = -drm_mode_config_helper_suspend(&sc->drm);
 		if (error == 0) {
 			wait_event_timeout(vgdev->ctrlq.ack_queue,
-			    vgdev->ctrlq.vq->num_free ==
-			    virtqueue_max_pieces(vgdev->ctrlq.vq), 2 * HZ);
+			    idle(vgdev->ctrlq.vq), 2 * HZ);
 			sc->asleep = true;
 		} else
 			config_activate_children(self, DVACT_WAKEUP);

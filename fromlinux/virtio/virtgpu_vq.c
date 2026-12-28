@@ -278,6 +278,8 @@ static void free_vbuf(struct virtio_gpu_device *vgdev,
 	if (vbuf->resp_size > MAX_INLINE_RESP_SIZE)
 		kfree(vbuf->resp_buf);
 #ifdef __FreeTNU__
+	if (vbuf->acct)
+		virtio_gpu_turn_over(vgdev, vbuf->acct, vbuf->bytes);
 	if (vbuf->counted)
 		vgdev->data_bytes -= vbuf->data_size;
 	virtio_gpu_data_free(vgdev, vbuf->data_buf, vbuf->data_size);
@@ -300,6 +302,9 @@ static void free_vbuf(struct virtio_gpu_device *vgdev,
 static void virtio_gpu_drop_vbuf(struct virtio_gpu_device *vgdev,
 				 struct virtio_gpu_vbuffer *vbuf, bool sent)
 {
+	if (vbuf->plain)
+		list_del(&vbuf->list);
+	vbuf->plain = false;
 	if (vbuf->resp_size)
 		((struct virtio_gpu_ctrl_hdr *)vbuf->resp_buf)->type =
 			cpu_to_le32(VIRTIO_GPU_RESP_ERR_UNSPEC);
@@ -394,6 +399,15 @@ static void reclaim_vbufs(struct virtqueue *vq, struct list_head *reclaim_list)
 
 	while ((vbuf = virtqueue_get_buf(vq, &len))) {
 #ifdef __FreeTNU__
+		if (vbuf->plain) {
+			struct drm_device *dev = vq->vdev->priv;
+			struct virtio_gpu_device *vgdev = dev->dev_private;
+
+			list_del(&vbuf->list);
+			vbuf->plain = false;
+			if ((int32_t)(vbuf->seqno - vgdev->newest) > 0)
+				vgdev->newest = vbuf->seqno;
+		}
 		if (vbuf->resp_size && !virtio_gpu_answer_fits(vbuf, len)) {
 			DRM_ERROR_RATELIMITED("command 0x%x: the answer 0x%x of %u bytes is none\n",
 					      vbuf->type,
@@ -526,6 +540,9 @@ void virtio_gpu_dequeue_cursor_func(struct work_struct *work)
 			(struct virtio_gpu_ctrl_hdr *)entry->resp_buf;
 
 		trace_virtio_gpu_cmd_response(vgdev->cursorq.vq, resp, entry->seqno);
+#ifdef __FreeTNU__
+		vgdev->cursor_answered++;
+#endif
 		list_del(&entry->list);
 		free_vbuf(vgdev, entry);
 	}
@@ -621,7 +638,9 @@ static int virtio_gpu_queue_ctrl_sgs(struct virtio_gpu_device *vgdev,
 	int ret = -EIO;
 
 	vbuf->type = le32_to_cpu(virtio_gpu_vbuf_ctrl_hdr(vbuf)->type);
+	/* (the last place is for the question whether the host still lives) */
 #define ROOM	(virtqueue_room(vq, pieces) &&				\
+		 (vq->num_free > 1 || vbuf->ask) &&			\
 		 (vgdev->data_bytes == 0 ||				\
 		  vgdev->data_bytes + vbuf->data_size <= VIRTGPU_MAX_COMMANDS))
 #define USABLE	(!vgdev->vqs_released && !vgdev->vdev->broken && vgdev->restarts == start)
@@ -631,8 +650,9 @@ static int virtio_gpu_queue_ctrl_sgs(struct virtio_gpu_device *vgdev,
 			break;
 		}
 		virtio_gpu_notify(vgdev);
-		wait_event_timeout(vgdev->ctrlq.ack_queue,
-				   ROOM || !USABLE, HZ);
+		if (!wait_event_timeout(vgdev->ctrlq.ack_queue,
+					ROOM || !USABLE, HZ))
+			virtio_gpu_watch_waiting(vgdev);
 	}
 #undef ROOM
 #undef USABLE
@@ -650,6 +670,9 @@ static int virtio_gpu_queue_ctrl_sgs(struct virtio_gpu_device *vgdev,
 		virtio_gpu_fence_emit(vgdev, virtio_gpu_vbuf_ctrl_hdr(vbuf),
 				      fence);
 		vbuf->fence_id = fence->fence_id;
+		vbuf->acct = fence->acct;
+		vbuf->bytes = fence->bytes;
+		fence->acct = NULL;
 		if (vbuf->objs) {
 			virtio_gpu_array_add_fence(vbuf->objs, &fence->f);
 			virtio_gpu_array_unlock_resv(vbuf->objs);
@@ -658,6 +681,11 @@ static int virtio_gpu_queue_ctrl_sgs(struct virtio_gpu_device *vgdev,
 	vgdev->data_bytes += vbuf->data_size;
 	vbuf->counted = true;
 	vbuf->seqno = ++vgdev->ctrlq.seqno;
+	vbuf->sent = vgdev->looks;
+	if (!fence) {
+		vbuf->plain = true;
+		list_add_tail(&vbuf->list, &vgdev->plain);
+	}
 	atomic_inc(&vgdev->pending_commands);
 	virtio_gpu_watch(vgdev, HZ);
 	return 0;
@@ -875,9 +903,10 @@ static void virtio_gpu_queue_cursor(struct virtio_gpu_device *vgdev,
 				virtqueue_notify(vq);
 			return;
 		}
-		wait_event_timeout(vgdev->cursorq.ack_queue,
-				   vq->num_free > 0 || vgdev->vqs_released ||
-				   vgdev->vdev->broken, HZ);
+		if (!wait_event_timeout(vgdev->cursorq.ack_queue,
+					vq->num_free > 0 || vgdev->vqs_released ||
+					vgdev->vdev->broken, HZ))
+			virtio_gpu_watch_waiting(vgdev);
 	}
 	virtio_gpu_drop_vbuf(vgdev, vbuf, false);
 #else
@@ -1455,6 +1484,60 @@ int virtio_gpu_cmd_get_capset(struct virtio_gpu_device *vgdev,
 
 	return 0;
 }
+
+#ifdef __FreeTNU__
+void virtio_gpu_cmd_get_capset_again(struct virtio_gpu_device *vgdev,
+				     struct virtio_gpu_drv_cap_cache *cache_ent)
+{
+	struct virtio_gpu_get_capset *cmd_p;
+	struct virtio_gpu_vbuffer *vbuf;
+	void *resp_buf;
+
+	/* (whoever asks meanwhile waits for the same answer) */
+	atomic_set(&cache_ent->is_valid, 0);
+	resp_buf = kzalloc(sizeof(struct virtio_gpu_resp_capset) +
+			   cache_ent->size, GFP_KERNEL);
+	if (!resp_buf) {
+		atomic_set(&cache_ent->is_valid, -1);
+		wake_up_all(&vgdev->resp_wq);
+		return;
+	}
+	cmd_p = virtio_gpu_alloc_cmd_resp
+		(vgdev, &virtio_gpu_cmd_capset_cb, &vbuf, sizeof(*cmd_p),
+		 sizeof(struct virtio_gpu_resp_capset) + cache_ent->size,
+		 resp_buf);
+	cmd_p->hdr.type = cpu_to_le32(VIRTIO_GPU_CMD_GET_CAPSET);
+	cmd_p->capset_id = cpu_to_le32(cache_ent->id);
+	cmd_p->capset_version = cpu_to_le32(cache_ent->version);
+	virtio_gpu_queue_ctrl_buffer(vgdev, vbuf);
+	virtio_gpu_notify(vgdev);
+}
+
+/*
+ * Every host knows this request, and nothing has to be done for it. What it
+ * says does not matter. It never waits: the queue has a place for it.
+ */
+void virtio_gpu_cmd_ask(struct virtio_gpu_device *vgdev)
+{
+	struct virtio_gpu_ctrl_hdr *cmd_p;
+	struct virtio_gpu_vbuffer *vbuf;
+	void *resp_buf;
+
+	if (list_empty(&vgdev->spare_vbufs) || !vgdev->ctrlq.vq->num_free)
+		return;
+	resp_buf = kzalloc(sizeof(struct virtio_gpu_resp_display_info),
+			   GFP_KERNEL);
+	if (!resp_buf)
+		return;
+	cmd_p = virtio_gpu_alloc_cmd_resp
+		(vgdev, NULL, &vbuf, sizeof(*cmd_p),
+		 sizeof(struct virtio_gpu_resp_display_info), resp_buf);
+	cmd_p->type = cpu_to_le32(VIRTIO_GPU_CMD_GET_DISPLAY_INFO);
+	vbuf->ask = true;
+	virtio_gpu_queue_ctrl_buffer(vgdev, vbuf);
+	virtio_gpu_notify(vgdev);
+}
+#endif
 
 int virtio_gpu_cmd_get_edids(struct virtio_gpu_device *vgdev)
 {

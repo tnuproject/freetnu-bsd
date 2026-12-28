@@ -481,7 +481,16 @@ static void virtio_gpu_cursor_plane_update(struct drm_plane *plane,
 			 plane->state->crtc_h,
 			 0, 0, objs, vgplane_st->fence);
 		virtio_gpu_notify(vgdev);
+#ifdef __FreeTNU__
+		/*
+		 * The host may finish the long work of a program before this;
+		 * the screen does not stand still for a pointer.
+		 */
+		dma_fence_wait_timeout(&vgplane_st->fence->f, true,
+				       msecs_to_jiffies(50));
+#else
 		dma_fence_wait(&vgplane_st->fence->f, true);
+#endif
 	}
 
 	if (plane->state->fb != old_state->fb) {

@@ -179,12 +179,19 @@ int virtio_gpu_init(struct virtio_device *vdev, struct drm_device *dev)
 		return -ENOMEM;
 
 #ifdef __FreeTNU__
+	INIT_LIST_HEAD(&vgdev->accounts);
+	INIT_LIST_HEAD(&vgdev->plain);
 	INIT_LIST_HEAD(&vgdev->objects);
 	INIT_LIST_HEAD(&vgdev->zombies);
 	INIT_LIST_HEAD(&vgdev->spare_vbufs);
 	vgdev->answers = alloc_ordered_workqueue("virtgpu", 0);
 	if (!vgdev->answers)
 		return -ENOMEM;
+	vgdev->watcher = alloc_ordered_workqueue("vgpuwatch", 0);
+	if (!vgdev->watcher) {
+		destroy_workqueue(vgdev->answers);
+		return -ENOMEM;
+	}
 	virtio_gpu_watch_init(vgdev);
 #endif
 	vgdev->ddev = dev;
@@ -339,6 +346,7 @@ err_vbufs:
 err_vqs:
 	dev->dev_private = NULL;
 	destroy_workqueue(vgdev->answers);
+	destroy_workqueue(vgdev->watcher);
 	return ret;
 #else
 	vgdev->vdev->config->del_vqs(vgdev->vdev);
@@ -368,6 +376,7 @@ void virtio_gpu_deinit(struct drm_device *dev)
 	flush_work(&vgdev->obj_free_work);
 	virtio_del_vqs(vgdev->vdev);
 	destroy_workqueue(vgdev->answers);
+	destroy_workqueue(vgdev->watcher);
 #else
 	flush_work(&vgdev->obj_free_work);
 	flush_work(&vgdev->ctrlq.dequeue_work);
@@ -401,15 +410,10 @@ int virtio_gpu_driver_open(struct drm_device *dev, struct drm_file *file)
 	int handle;
 
 #ifdef __FreeTNU__
-	/* in 2D too: what its objects cost is counted */
+	/* (in 2D too: virtio_gpu_alive wants one) */
 	vfpriv = kzalloc(sizeof(*vfpriv), GFP_KERNEL);
 	if (!vfpriv)
 		return -ENOMEM;
-	vfpriv->acct = virtio_gpu_account_new();
-	if (!vfpriv->acct) {
-		kfree(vfpriv);
-		return -ENOMEM;
-	}
 	mutex_init(&vfpriv->context_lock);
 	file->driver_priv = vfpriv;
 	if (!vgdev->has_virgl_3d)
@@ -417,7 +421,6 @@ int virtio_gpu_driver_open(struct drm_device *dev, struct drm_file *file)
 
 	handle = ida_alloc(&vgdev->ctx_id_ida, GFP_KERNEL);
 	if (handle < 0) {
-		virtio_gpu_account_put(vfpriv->acct);
 		kfree(vfpriv);
 		file->driver_priv = NULL;
 		return handle;
@@ -462,7 +465,6 @@ void virtio_gpu_driver_postclose(struct drm_device *dev, struct drm_file *file)
 	}
 	if (vgdev->has_virgl_3d)
 		ida_free(&vgdev->ctx_id_ida, vfpriv->ctx_id - 1);
-	virtio_gpu_account_put(vfpriv->acct);
 #else
 	if (!vgdev->has_virgl_3d)
 		return;

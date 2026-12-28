@@ -96,7 +96,7 @@ struct virtio_gpu_fpriv;
 #define VIRTGPU_MAX_BLOB_CMD	(64 << 10)
 #define VIRTGPU_MAX_OBJECT	(1ULL << 30)	/* bytes of memory here */
 #define VIRTGPU_MAX_BLOB	(8ULL << 30)	/* ... of the host */
-#define VIRTGPU_MAX_OBJECTS	65536		/* of one open file */
+#define VIRTGPU_MAX_OBJECTS	65536		/* of one program */
 /* and the host */
 #define VIRTGPU_MAX_CAPSETS	16
 #define VIRTGPU_MAX_CAPSET	(64 << 10)
@@ -104,12 +104,20 @@ struct virtio_gpu_fpriv;
 /* QEMU takes no more pieces of memory for one resource */
 #define VIRTGPU_MAX_ENTRIES	16384
 
-/* what the objects of one open file cost; it outlives the file with them */
+/*
+ * What one program has of the things that all of them share, however often it
+ * has opened the card. It is there as long as any of that is.
+ */
 struct virtio_gpu_account {
+	struct list_head all;
+	uint64_t program;
 	int refs;
 	size_t pages;
 	size_t window;
 	unsigned int objects;
+	/* requests with a fence that wait for the host, and their data */
+	unsigned int fenced;
+	size_t bytes;
 };
 #endif
 struct virtio_gpu_object_params {
@@ -138,7 +146,6 @@ struct virtio_gpu_object_params {
 	uint64_t blob_id;
 #ifdef __FreeTNU__
 	bool contig;			/* one piece: the console's */
-	struct virtio_gpu_account *acct;
 #endif
 };
 
@@ -222,6 +229,11 @@ struct virtio_gpu_fence {
 	struct virtio_gpu_fence_event *e;
 	struct virtio_gpu_fence_driver *drv;
 	struct list_head node;
+#ifdef __FreeTNU__
+	/* whose place in the queue it holds, until the request has it */
+	struct virtio_gpu_account *acct;
+	size_t bytes;
+#endif
 };
 
 struct virtio_gpu_vbuffer {
@@ -248,6 +260,11 @@ struct virtio_gpu_vbuffer {
 	uint32_t type;
 	uint64_t fence_id;	/* 0: no fence */
 	bool counted;		/* data_size is in vgdev->data_bytes */
+	bool plain;		/* without a fence: in vgdev->plain, by `list' */
+	unsigned int sent;	/* vgdev->looks then */
+	bool ask;		/* virtio_gpu_cmd_ask */
+	struct virtio_gpu_account *acct;
+	size_t bytes;
 #endif
 };
 
@@ -363,11 +380,18 @@ struct virtio_gpu_device {
 	 * queues wait for them.
 	 */
 	struct workqueue_struct *answers;
+	/* and so does the watch: the others may wait for a dead host */
+	struct workqueue_struct *watcher;
 	/* a request that ends another must not fail for want of memory */
 	struct list_head spare_vbufs;
 	unsigned int num_spare_vbufs;
 	size_t data_bytes;
+	/* what the programs have, and all of them together */
+	struct list_head accounts;
 	size_t mem_pages;
+	size_t window;
+	unsigned int fenced;
+	size_t fenced_bytes;
 	struct list_head objects;
 	/*
 	 * Objects that are gone while it is not certain that the device has
@@ -375,13 +399,23 @@ struct virtio_gpu_device {
 	 */
 	struct list_head zombies;
 
-	/* a device that is silent for too long is reset (virtio_gpu_entry.c) */
+	/*
+	 * A device that is silent for too long is reset (virtio_gpu_entry.c).
+	 * A request without a fence is answered at once; one with a fence when
+	 * its work is done, which may take as long as a program likes.
+	 */
 	struct delayed_work watch;
 	bool watched;
-	unsigned int patience, silent;
+	unsigned int patience, looks;
+	struct list_head plain;	/* requests without a fence, oldest first */
+	uint32_t newest;	/* the last of them that was answered */
 	uint64_t answered, answered_before;
+	uint64_t cursor_answered, cursor_answered_before;
+	unsigned int silent, cursor_silent;	/* looks without an answer */
+	struct proc *restarter;	/* who tells it everything again */
 	bool resetting;		/* until it says that it did that */
 	bool lost;		/* it does not come back: nothing is asked of it */
+	bool off;		/* ... and was reset: it uses no memory of ours */
 	unsigned int restarts;
 
 	unsigned int flushes;	/* pictures that the host has yet to show */
@@ -402,16 +436,23 @@ struct virtio_gpu_fpriv {
 	char debug_name[DEBUG_NAME_MAX_LEN];
 	bool explicit_debug_name;
 #ifdef __FreeTNU__
-	struct virtio_gpu_account *acct;
 	bool lost;		/* the host forgot the context: nothing works */
 #endif
 };
 
 #ifdef __FreeTNU__
 /* freetnu/drm/virtio_gpu_mem.c */
-struct virtio_gpu_account *virtio_gpu_account_new(void);
-struct virtio_gpu_account *virtio_gpu_account_get(struct virtio_gpu_account *);
-void virtio_gpu_account_put(struct virtio_gpu_account *);
+/*
+ * A fence for a request of the running program with `bytes' of data, when it
+ * is its turn: a program with much work under way waits here for some of it to
+ * end. Not to be called with the lock of a buffer, which others may need.
+ */
+struct virtio_gpu_fence *virtio_gpu_fence_turn(struct virtio_gpu_device *vgdev,
+					       struct virtio_gpu_fpriv *f,
+					       uint64_t base_fence_ctx,
+					       uint32_t ring_idx, size_t bytes);
+void virtio_gpu_turn_over(struct virtio_gpu_device *vgdev,
+			  struct virtio_gpu_account *a, size_t bytes);
 /* the memory of a request's data, in so few pieces that one request takes it */
 void *virtio_gpu_data_alloc(struct virtio_gpu_device *vgdev, size_t size);
 void *virtio_gpu_data_user(struct virtio_gpu_device *vgdev, uint64_t from,
@@ -440,17 +481,26 @@ int virtio_gpu_gem_fault(struct drm_gem_object *obj, struct uvm_faultinfo *ufi,
 void virtio_gpu_watch_init(struct virtio_gpu_device *vgdev);
 /* look at the device in a while, if nobody does already; 0: now */
 void virtio_gpu_watch(struct virtio_gpu_device *vgdev, int ticks);
+/* a request has waited a second for its place in a queue */
+void virtio_gpu_watch_waiting(struct virtio_gpu_device *vgdev);
 
 /* the answer to a request is not what it should be, or there is none */
 void virtio_gpu_fence_fail(struct virtio_gpu_device *vgdev,
 			   struct virtio_gpu_fence *fence);
 void virtio_gpu_fence_fail_all(struct virtio_gpu_device *vgdev);
 
+/* virtgpu_vq.c: a question that a host answers at once, if it lives */
+void virtio_gpu_cmd_ask(struct virtio_gpu_device *vgdev);
+/* what the host refused to say about its 3D is asked again */
+void virtio_gpu_cmd_get_capset_again(struct virtio_gpu_device *vgdev,
+				     struct virtio_gpu_drv_cap_cache *cache_ent);
+
 /* does the device use only memory that was given to it and not taken back? */
 static inline bool
 virtio_gpu_sound(struct virtio_gpu_device *vgdev)
 {
-	return !vgdev->vdev->broken && !vgdev->vdev->stuck && !vgdev->resetting;
+	return vgdev->off || (!vgdev->vdev->broken && !vgdev->vdev->stuck &&
+			      !vgdev->resetting);
 }
 
 /* can the program's requests still go to the host? */

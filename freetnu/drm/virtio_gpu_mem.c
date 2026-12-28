@@ -28,35 +28,62 @@ static const unsigned int sizes[] = { 512, 16, 1 };
 
 /* ---- what a program may have ---- */
 
-struct virtio_gpu_account *
-virtio_gpu_account_new(void)
+/*
+ * The running program's, with a reference; NULL: no memory. It is the one that
+ * asks that pays, not the one that opened the card: logind opens it for the
+ * desktop.
+ */
+static struct virtio_gpu_account *
+account_mine(struct virtio_gpu_device *vgdev)
 {
-	struct virtio_gpu_account *a = kzalloc(sizeof(*a), GFP_KERNEL);
+	struct virtio_gpu_account *a, *new = NULL;
+	uint64_t program = freetnu_gfx_program();
 
-	if (a != NULL)
-		a->refs = 1;
-	return (a);
+	for (;;) {
+		list_for_each_entry(a, &vgdev->accounts, all) {
+			if (a->program == program) {
+				kfree(new);
+				a->refs++;
+				return (a);
+			}
+		}
+		if (new != NULL)
+			break;
+		/* (this may sleep: another thread may have made one) */
+		new = kzalloc(sizeof(*new), GFP_KERNEL);
+		if (new == NULL)
+			return (NULL);
+	}
+	new->program = program;
+	new->refs = 1;
+	list_add(&new->all, &vgdev->accounts);
+	return (new);
 }
 
-struct virtio_gpu_account *
-virtio_gpu_account_get(struct virtio_gpu_account *a)
+static void
+account_put(struct virtio_gpu_account *a)
 {
-	if (a != NULL)
-		a->refs++;
-	return (a);
-}
-
-void
-virtio_gpu_account_put(struct virtio_gpu_account *a)
-{
-	if (a != NULL && --a->refs == 0)
+	if (--a->refs == 0) {
+		list_del(&a->all);
 		kfree(a);
+	}
 }
 
 /*
- * The memory cannot be swapped out and is nobody's in the eyes of the
- * kernel: one program gets at most half of it, all of them three quarters,
- * and nobody the last of it.
+ * May a program that has `mine' of something take `more', when all programs
+ * have `all' and `most' is there for them? At most twice what is left then:
+ * alone it gets two thirds, and however many come, there is some for the next.
+ */
+static bool
+fair(size_t mine, size_t all, size_t most, size_t more)
+{
+	return (more <= most && all + more <= most &&
+	    mine + more <= 2 * (most - all - more));
+}
+
+/*
+ * The memory cannot be swapped out: the programs get three quarters of it
+ * (one alone half), and nobody the last of it.
  */
 static bool
 affordable(struct virtio_gpu_device *vgdev, struct virtio_gpu_account *a,
@@ -66,9 +93,73 @@ affordable(struct virtio_gpu_device *vgdev, struct virtio_gpu_account *a,
 
 	freetnu_gfx_memory(&total, &avail);
 	spare = MIN(total / 16, atop(256 << 20));
-	return (pages <= total && avail > spare && pages <= avail - spare &&
-	    vgdev->mem_pages + pages <= total / 4 * 3 &&
-	    (a == NULL || a->pages + pages <= total / 2));
+	return (avail > spare && pages <= avail - spare &&
+	    fair(a != NULL ? a->pages : 0, vgdev->mem_pages, total / 4 * 3,
+	    pages));
+}
+
+/*
+ * Work with a fence may take as long as the program likes, and the queue to
+ * the host is everybody's: programs get three quarters of its places for such
+ * work, shared out like the memory. The rest is for what is answered at once.
+ */
+static bool
+my_turn(struct virtio_gpu_device *vgdev, struct virtio_gpu_account *a,
+    size_t bytes)
+{
+	return (fair(a->fenced, vgdev->fenced,
+	    virtqueue_max_pieces(vgdev->ctrlq.vq) / 4 * 3, 1) &&
+	    (bytes == 0 || fair(a->bytes, vgdev->fenced_bytes,
+	    VIRTGPU_MAX_COMMANDS / 4 * 3, bytes)));
+}
+
+struct virtio_gpu_fence *
+virtio_gpu_fence_turn(struct virtio_gpu_device *vgdev,
+    struct virtio_gpu_fpriv *f, uint64_t context, uint32_t ring, size_t bytes)
+{
+	struct virtio_gpu_account *a = account_mine(vgdev);
+	struct virtio_gpu_fence *fence;
+	int error = 0;
+
+	if (a == NULL)
+		return (ERR_PTR(-ENOMEM));
+	if (!my_turn(vgdev, a, bytes)) {
+		virtio_gpu_notify(vgdev);
+		error = wait_event_interruptible(vgdev->ctrlq.ack_queue,
+		    virtio_gpu_alive(vgdev, f) != 0 ||
+		    my_turn(vgdev, a, bytes));
+	}
+	if (error == 0)
+		error = virtio_gpu_alive(vgdev, f);
+	if (error) {
+		account_put(a);
+		return (ERR_PTR(error));
+	}
+	/* (before anything that sleeps) */
+	a->fenced++;
+	vgdev->fenced++;
+	a->bytes += bytes;
+	vgdev->fenced_bytes += bytes;
+	fence = virtio_gpu_fence_alloc(vgdev, context, ring);
+	if (fence == NULL) {
+		virtio_gpu_turn_over(vgdev, a, bytes);
+		return (ERR_PTR(-ENOMEM));
+	}
+	fence->acct = a;
+	fence->bytes = bytes;
+	return (fence);
+}
+
+void
+virtio_gpu_turn_over(struct virtio_gpu_device *vgdev,
+    struct virtio_gpu_account *a, size_t bytes)
+{
+	a->fenced--;
+	vgdev->fenced--;
+	a->bytes -= bytes;
+	vgdev->fenced_bytes -= bytes;
+	account_put(a);
+	wake_up_all(&vgdev->ctrlq.ack_queue);
 }
 
 /* ---- objects in ordinary memory ---- */
@@ -202,21 +293,26 @@ int
 virtio_gpu_object_pay(struct virtio_gpu_device *vgdev,
     struct virtio_gpu_object *bo, const struct virtio_gpu_object_params *params)
 {
-	struct virtio_gpu_account *a = params->acct;
+	struct virtio_gpu_account *a = NULL;
 	size_t pages = atop(params->size);
 	int error;
 
 	bo->params = *params;
-	bo->params.acct = NULL;
 	bo->params.size = 0;
-	if (a != NULL && a->objects >= VIRTGPU_MAX_OBJECTS)
+	/* (the console's picture is nobody's) */
+	if (!params->contig && (a = account_mine(vgdev)) == NULL)
 		return (-ENOMEM);
-	if (!affordable(vgdev, a, pages))
+	if (!affordable(vgdev, a, pages) || (a != NULL &&
+	    (a->objects >= VIRTGPU_MAX_OBJECTS ||
+	    !freetnu_gfx_charge(a->program, pages)))) {
+		if (a != NULL)
+			account_put(a);
 		return (-ENOMEM);
+	}
 	bo->params.size = params->size;
 	vgdev->mem_pages += pages;
 	if (a != NULL) {
-		bo->acct = virtio_gpu_account_get(a);
+		bo->acct = a;
 		a->objects++;
 		a->pages += pages;
 	}
@@ -236,10 +332,11 @@ virtio_gpu_object_unpay(struct virtio_gpu_object *bo)
 	bo->params.size = 0;
 	vgdev->mem_pages -= pages;
 	if (a != NULL) {
+		freetnu_gfx_charge(a->program, -(int64_t)pages);
 		a->objects--;
 		a->pages -= pages;
 		bo->acct = NULL;
-		virtio_gpu_account_put(a);
+		account_put(a);
 	}
 }
 
@@ -477,17 +574,20 @@ int
 virtio_gpu_vram_create(struct virtio_gpu_device *vgdev,
     struct virtio_gpu_object_params *params, struct virtio_gpu_object **bop)
 {
-	struct virtio_gpu_account *a = params->acct;
-	struct virtio_gpu_object_vram *vram;
+	struct virtio_gpu_account *a = account_mine(vgdev);
+	struct virtio_gpu_object_vram *vram = NULL;
 	struct virtio_gpu_object *bo;
 	struct drm_gem_object *obj;
 	int error;
 
-	if (a != NULL && a->objects >= VIRTGPU_MAX_OBJECTS)
+	if (a == NULL)
 		return (-ENOMEM);
-	vram = kzalloc(sizeof(*vram), GFP_KERNEL);
-	if (vram == NULL)
+	if (a->objects < VIRTGPU_MAX_OBJECTS)
+		vram = kzalloc(sizeof(*vram), GFP_KERNEL);
+	if (vram == NULL) {
+		account_put(a);
 		return (-ENOMEM);
+	}
 	bo = &vram->base;
 	obj = &bo->base.base;
 	INIT_LIST_HEAD(&bo->all);
@@ -495,11 +595,8 @@ virtio_gpu_vram_create(struct virtio_gpu_device *vgdev,
 	params->size = round_page(params->size);
 	drm_gem_private_object_init(vgdev->ddev, obj, params->size);
 	bo->params = *params;
-	bo->params.acct = NULL;
-	if (a != NULL) {
-		bo->acct = virtio_gpu_account_get(a);
-		a->objects++;
-	}
+	bo->acct = a;
+	a->objects++;
 	error = drm_gem_create_mmap_offset(obj);
 	if (error == 0)
 		error = virtio_gpu_resource_id_get(vgdev, &bo->hw_res_handle);
@@ -521,8 +618,8 @@ leave_window(struct virtio_gpu_device *vgdev,
 	if (!drm_mm_node_allocated(&vram->vram_node))
 		return;
 	drm_mm_remove_node(&vram->vram_node);
-	if (vram->base.acct != NULL)
-		vram->base.acct->window -= vram->base.base.base.size;
+	vram->base.acct->window -= vram->base.base.base.size;
+	vgdev->window -= vram->base.base.base.size;
 }
 
 /* Have the host put it into the window, if it is not there; may sleep. */
@@ -543,9 +640,8 @@ virtio_gpu_vram_map(struct virtio_gpu_object *bo)
 	if (!drm_mm_node_allocated(&vram->vram_node)) {
 		if (vram->map_state == STATE_ERR)
 			return (-EIO);
-		/* one program does not get all of it */
-		if (bo->acct != NULL && bo->acct->window + obj->size >
-		    vgdev->host_visible_region.len / 4 * 3)
+		if (!fair(bo->acct->window, vgdev->window,
+		    vgdev->host_visible_region.len, obj->size))
 			return (-ENOMEM);
 		objs = virtio_gpu_array_alloc(1);
 		if (objs == NULL)
@@ -557,8 +653,8 @@ virtio_gpu_vram_map(struct virtio_gpu_object *bo)
 			kfree(objs);
 			return (-ENOMEM);
 		}
-		if (bo->acct != NULL)
-			bo->acct->window += obj->size;
+		bo->acct->window += obj->size;
+		vgdev->window += obj->size;
 		virtio_gpu_array_add_obj(objs, obj);
 		error = virtio_gpu_cmd_map(vgdev, objs, vram->vram_node.start -
 		    vgdev->host_visible_region.addr);
@@ -614,10 +710,8 @@ virtio_gpu_vram_free(struct virtio_gpu_object *bo)
 		return;
 	}
 	list_del(&bo->all);
-	if (bo->acct != NULL) {
-		bo->acct->objects--;
-		virtio_gpu_account_put(bo->acct);
-	}
+	bo->acct->objects--;
+	account_put(bo->acct);
 	drm_gem_object_release(obj);
 	kfree(vram);
 }

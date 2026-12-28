@@ -53,10 +53,28 @@ static bool virtio_gpu_fence_signaled(struct dma_fence *f)
 	return false;
 }
 
+#ifdef __FreeTNU__
+/* (one whose request was never sent still has its place in the queue) */
+static void virtio_gpu_fence_release(struct dma_fence *f)
+{
+	struct virtio_gpu_fence *fence = to_virtio_gpu_fence(f);
+
+	if (fence->acct)
+		virtio_gpu_turn_over(container_of(fence->drv,
+						  struct virtio_gpu_device,
+						  fence_drv),
+				     fence->acct, fence->bytes);
+	dma_fence_free(f);
+}
+#endif
+
 static const struct dma_fence_ops virtio_gpu_fence_ops = {
 	.get_driver_name     = virtio_gpu_get_driver_name,
 	.get_timeline_name   = virtio_gpu_get_timeline_name,
 	.signaled            = virtio_gpu_fence_signaled,
+#ifdef __FreeTNU__
+	.release             = virtio_gpu_fence_release,
+#endif
 };
 
 struct virtio_gpu_fence *virtio_gpu_fence_alloc(struct virtio_gpu_device *vgdev,

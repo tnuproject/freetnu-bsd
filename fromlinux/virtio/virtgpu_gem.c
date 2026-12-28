@@ -72,6 +72,9 @@ int virtio_gpu_mode_dumb_create(struct drm_file *file_priv,
 		return -EINVAL;
 
 #ifdef __FreeTNU__
+	/* (a file whose 3D is lost may still show pictures) */
+	if (vgdev->lost)
+		return -EIO;
 	/* (Linux multiplies in 32 bits) */
 	if (args->width == 0 || args->width > U32_MAX / 4 || args->height == 0)
 		return -EINVAL;
@@ -80,7 +83,6 @@ int virtio_gpu_mode_dumb_create(struct drm_file *file_priv,
 	if (args->size > VIRTGPU_MAX_OBJECT)
 		return -ENOMEM;
 	args->size = ALIGN(args->size, PAGE_SIZE);
-	params.acct = ((struct virtio_gpu_fpriv *)file_priv->driver_priv)->acct;
 #else
 	pitch = args->width * 4;
 	args->size = pitch * args->height;
