@@ -1619,8 +1619,15 @@ iwx_read_firmware(struct iwx_softc *sc)
 			break;
 
 		default:
+#ifdef __FreeTNU__
+			/* (as in if_iwm.c: newer images say more) */
+			DPRINTF(("%s: firmware section type 0x%x ignored\n",
+			    DEVNAME(sc), tlv_type));
+			break;
+#else
 			err = EINVAL;
 			goto parse_out;
+#endif
 		}
 
 		/*
