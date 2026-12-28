@@ -517,6 +517,38 @@ ieee80211_eapol_key_check_mic(struct ieee80211_eapol_key *key,
 	return timingsafe_bcmp(key->mic, mic, EAPOL_KEY_MIC_LEN) != 0;
 }
 
+#ifdef __FreeTNU__
+void
+freetnu_eapol_key_mic(enum ieee80211_akm akm, struct ieee80211_eapol_key *key,
+    const u_int8_t *kck)
+{
+	u_int8_t digest[SHA256_DIGEST_LENGTH];
+	HMAC_SHA256_CTX ctx;
+
+	if (akm != IEEE80211_AKM_OWE) {
+		ieee80211_eapol_key_mic(key, kck);
+		return;
+	}
+	HMAC_SHA256_Init(&ctx, kck, 16);
+	HMAC_SHA256_Update(&ctx, (u_int8_t *)key, BE_READ_2(key->len) + 4);
+	HMAC_SHA256_Final(digest, &ctx);
+	memcpy(key->mic, digest, EAPOL_KEY_MIC_LEN);
+}
+
+int
+freetnu_eapol_key_check_mic(enum ieee80211_akm akm,
+    struct ieee80211_eapol_key *key, const u_int8_t *kck)
+{
+	u_int8_t mic[EAPOL_KEY_MIC_LEN];
+
+	memcpy(mic, key->mic, EAPOL_KEY_MIC_LEN);
+	memset(key->mic, 0, EAPOL_KEY_MIC_LEN);
+	freetnu_eapol_key_mic(akm, key, kck);
+
+	return timingsafe_bcmp(key->mic, mic, EAPOL_KEY_MIC_LEN) != 0;
+}
+#endif
+
 #ifndef IEEE80211_STA_ONLY
 /*
  * Encrypt the Key Data field of an EAPOL-Key frame using the specified Key

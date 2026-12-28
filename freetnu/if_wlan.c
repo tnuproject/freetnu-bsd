@@ -46,11 +46,12 @@ struct freetnu_wlan_node {
 	uint8_t		 n_ssid[IEEE80211_NWID_LEN];
 	uint8_t		 n_channel;
 	int8_t		 n_dbm;
-	/* 1 WPA1, 2 WPA2 and 4 WPA3 with a password, 8 802.1X, 16 others */
+	/* 1 WPA1, 2 WPA2 and 4 WPA3 with a password, 8 802.1X, 16 others,
+	 * 32 without a password, but encrypted (OWE) */
 	uint8_t		 n_rsn;
 	uint8_t		 n_privacy;
 	/* of the station itself: how it is or will be joined, as in n_rsn
-	 * (6: WPA2 with SHA-256; 8: 802.1X, 12: with SHA-256) */
+	 * (6: WPA2 with SHA-256; 8: 802.1X, 12: with SHA-256; 32) */
 	uint8_t		 n_akm;
 	uint8_t		 n_refused;	/* times the password was wrong */
 	uint8_t		 n_mfp;		/* the card can do WPA3 */
@@ -80,6 +81,9 @@ int	freetnu_wlan_scan(struct freetnu_if *);
 /* In Rust (net/wlan/sae.rs). */
 int	freetnu_sae_hunt(const uint8_t *, size_t, const uint8_t *,
 	    const uint8_t *, uint8_t *);
+int	freetnu_owe_new(uint8_t *, uint8_t *);
+int	freetnu_owe_key(const uint8_t *, const uint8_t *, const uint8_t *,
+	    uint8_t *);
 
 int
 freetnu_wlan_is(struct ifnet *ifp)
@@ -143,7 +147,9 @@ freetnu_wlan_node(struct ieee80211com *ic, const struct ieee80211_node *ni,
 		if (ni->ni_supported_rsnakms &
 		    (IEEE80211_AKM_8021X | IEEE80211_AKM_SHA256_8021X))
 			n->n_rsn |= 8;
-		if ((n->n_rsn & (2 | 4 | 8)) == 0)
+		if (ni->ni_supported_rsnakms & IEEE80211_AKM_OWE)
+			n->n_rsn |= 32;
+		if ((n->n_rsn & (2 | 4 | 8 | 32)) == 0)
 			n->n_rsn |= 16;	/* one that net80211 has no name for */
 	}
 }
@@ -160,6 +166,113 @@ freetnu_wlan_sae_pwe(struct ieee80211com *ic, const struct ieee80211_node *ni)
 		    ic->ic_sae_pt, ic->ic_myaddr, ni->ni_macaddr));
 	return (freetnu_sae_hunt(ic->ic_sae_pass, ic->ic_sae_passlen,
 	    ic->ic_myaddr, ni->ni_macaddr, ic->ic_sae_pwe));
+}
+
+/*
+ * Enhanced Open (OWE, RFC 8110): networks without a password that encrypt
+ * nevertheless. An access point has either only that, or an open network as
+ * ever which names a second one, hidden, that has it ("transition mode").
+ * Before each choice among what a scan has found: does the network that was
+ * asked for have it? If its handshake came to nothing three times, the open
+ * one is taken after all.
+ */
+#define OWE_TRIES	3
+
+void
+freetnu_owe_choose(struct ieee80211com *ic)
+{
+	struct ieee80211_node *ni, *twin;
+	const uint8_t *essid = ic->ic_open_essid;
+	uint8_t len = ic->ic_open_len;
+	int owe = 0;
+
+	if ((ic->ic_caps & (IEEE80211_C_MFP | IEEE80211_C_RSN)) ==
+	    (IEEE80211_C_MFP | IEEE80211_C_RSN)) {
+		RBT_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {
+			if (ni->ni_esslen != ic->ic_open_len ||
+			    memcmp(ni->ni_essid, ic->ic_open_essid,
+			    ic->ic_open_len) != 0)
+				continue;
+			if (ni->ni_supported_rsnakms & IEEE80211_AKM_OWE) {
+				essid = ic->ic_open_essid;
+				len = ic->ic_open_len;
+				owe = 1;
+				break;
+			}
+			if (ni->ni_owe_len == 0 ||
+			    ISSET(ni->ni_capinfo, IEEE80211_CAPINFO_PRIVACY) ||
+			    ic->ic_owe_fails >= OWE_TRIES)
+				continue;
+			twin = ieee80211_find_node(ic, ni->ni_owe_bssid);
+			if (twin == NULL ||
+			    !(twin->ni_supported_rsnakms & IEEE80211_AKM_OWE))
+				continue;
+			/* its beacons do not say the name, this one's do */
+			twin->ni_esslen = ni->ni_owe_len;
+			memset(twin->ni_essid, 0, sizeof(twin->ni_essid));
+			memcpy(twin->ni_essid, ni->ni_owe_essid,
+			    ni->ni_owe_len);
+			essid = ni->ni_owe_essid;
+			len = ni->ni_owe_len;
+			owe = 1;
+		}
+	}
+	memset(ic->ic_des_essid, 0, sizeof(ic->ic_des_essid));
+	memcpy(ic->ic_des_essid, essid, len);
+	ic->ic_des_esslen = len;
+	ic->ic_owe_ready = 0;
+	if (owe) {
+		ic->ic_rsnprotos = IEEE80211_PROTO_RSN;
+		ic->ic_rsnakms = IEEE80211_AKM_OWE;
+		ic->ic_rsngroupcipher = IEEE80211_CIPHER_CCMP;
+		ic->ic_rsnciphers = IEEE80211_CIPHER_CCMP;
+		ic->ic_flags |= IEEE80211_F_RSNON | IEEE80211_F_MFPR;
+	} else if (ISSET(ic->ic_flags, IEEE80211_F_RSNON)) {
+		ieee80211_disable_rsn(ic);
+		ic->ic_flags &= ~IEEE80211_F_MFPR;
+	}
+}
+
+/* For the association request: a public key that is made for it. */
+u_int8_t *
+freetnu_owe_element(struct ieee80211com *ic, u_int8_t *frm)
+{
+	ic->ic_owe_ready = 0;
+	if (ic->ic_owe_fails < UINT8_MAX)
+		ic->ic_owe_fails++;
+	if (freetnu_owe_new(ic->ic_owe_secret, ic->ic_owe_public) != 0)
+		return (frm);
+	*frm++ = IEEE80211_ELEMID_EXTENSION;
+	*frm++ = 1 + 2 + sizeof(ic->ic_owe_public);
+	*frm++ = IEEE80211_ELEMID_EXT_OWE_DH;
+	*frm++ = 19;	/* the group: NIST P-256 */
+	*frm++ = 0;
+	memcpy(frm, ic->ic_owe_public, sizeof(ic->ic_owe_public));
+	return (frm + sizeof(ic->ic_owe_public));
+}
+
+/* `ie`: what came back, or NULL. With it goes the key of the handshake. */
+int
+freetnu_owe_answer(struct ieee80211com *ic, const u_int8_t *ie)
+{
+	int e = -1;
+
+	if (ie != NULL && ie[1] == 1 + 2 + sizeof(ic->ic_owe_public) &&
+	    ie[3] == 19 && ie[4] == 0)
+		e = freetnu_owe_key(ic->ic_owe_secret, ic->ic_owe_public,
+		    &ie[5], ic->ic_owe_pmk);
+	explicit_bzero(ic->ic_owe_secret, sizeof(ic->ic_owe_secret));
+	ic->ic_owe_ready = e == 0;
+	if (e != 0) {
+		printf("%s: the access point sent no public key that can be "
+		    "used\n", ic->ic_if.if_xname);
+		/* It will not next time either: ieee80211_watchdog() goes on
+		 * to look for another one, or for the open twin. */
+		ic->ic_owe_fails = OWE_TRIES;
+		if (ic->ic_mgt_timer > 1)
+			ic->ic_mgt_timer = 1;
+	}
+	return (e);
 }
 
 /*
@@ -192,7 +305,15 @@ freetnu_wlan_state(struct freetnu_if *fi, struct freetnu_wlan_node *n)
 			    6 :
 			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_8021X ? 8 :
 			    ic->ic_bss->ni_rsnakms ==
-			    IEEE80211_AKM_SHA256_8021X ? 12 : 2;
+			    IEEE80211_AKM_SHA256_8021X ? 12 :
+			    ic->ic_bss->ni_rsnakms == IEEE80211_AKM_OWE ? 32 :
+			    2;
+		/* the encrypted twin of an open network goes by its name */
+		if (ic->ic_open && ISSET(ic->ic_flags, IEEE80211_F_RSNON) &&
+		    ic->ic_state == IEEE80211_S_RUN) {
+			n->n_ssid_len = ic->ic_open_len;
+			memcpy(n->n_ssid, ic->ic_open_essid, n->n_ssid_len);
+		}
 	}
 	n->n_scans = ic->ic_scans;
 	n->n_assocs = ic->ic_assocs;
@@ -422,6 +543,12 @@ freetnu_wlan_configure(struct freetnu_if *fi)
 	ic->ic_sae_passlen = 0;
 	ic->ic_sae_failed = 0;
 	ic->ic_refused = 0;
+	ic->ic_open = fi->fi_ssid_len != 0 && !fi->fi_has_psk && !fi->fi_eap;
+	ic->ic_open_len = fi->fi_ssid_len;
+	memcpy(ic->ic_open_essid, fi->fi_ssid, sizeof(ic->ic_open_essid));
+	ic->ic_owe_fails = 0;
+	ic->ic_owe_ready = 0;
+	explicit_bzero(ic->ic_owe_pmk, sizeof(ic->ic_owe_pmk));
 
 	/* keys of another user of the same network */
 	while ((pmk = TAILQ_FIRST(&ic->ic_pmksa)) != NULL) {

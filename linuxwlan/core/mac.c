@@ -25,6 +25,7 @@
 #define NKEYS		5	/* the pairwise one and four of the group */
 #define SCAN_ACTIVE	50	/* ms */
 #define SCAN_PASSIVE	120
+#define SCAN_HOME	110		/* with the access point in between: one of its beacons */
 
 struct mtxq {
 	struct list_head	 link;		/* in m->ready[ac] */
@@ -65,6 +66,8 @@ struct lxm {
 	uint16_t		 scan_freq[64];
 	int			 scan_nfreq, scan_next, scan_nssid;
 	int			 scanning, scan_stop;
+	int			 scans_here;	/* not by the card itself, or not always */
+	int			 away;		/* on another channel, for a scan: what is to be sent waits */
 	struct work_struct	 scan_work;
 
 	struct {
@@ -689,12 +692,14 @@ txq_empty(struct lxm *m, struct ieee80211_txq *t)
 static void
 room_again(struct lxm *m)
 {
-	if (m->full && m->waiting < ROOM_AGAIN && !m->dead) {
+	if (m->full && m->waiting < ROOM_AGAIN && !m->dead && !m->away) {
 		m->full = 0;
 		if (m->net != NULL)
 			lxn_room(m->net);
 	}
 }
+
+static int blocked(struct lxm *m, int q) { return (m->away || (m->stopped & (1UL << q))); }
 
 struct sk_buff *
 linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
@@ -704,7 +709,7 @@ linuxkpi_ieee80211_tx_dequeue(struct ieee80211_hw *hw, struct ieee80211_txq *t)
 	struct ieee80211_tx_info *info;
 	struct sk_buff *s;
 
-	if (q->held || m->restarting || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
+	if (q->held || m->restarting || blocked(m, t->vif->hw_queue[t->ac]))
 		return (NULL);
 	if ((s = __skb_dequeue(&q->q)) == NULL)
 		return (NULL);
@@ -790,7 +795,7 @@ linuxkpi_ieee80211_handle_wake_tx_queue(struct ieee80211_hw *hw, struct ieee8021
 	struct lxm *m = hw_m(hw);
 	struct sk_buff *s;
 
-	while (!(m->stopped & (1UL << t->vif->hw_queue[t->ac])) &&
+	while (!blocked(m, t->vif->hw_queue[t->ac]) &&
 	    (s = linuxkpi_ieee80211_tx_dequeue(hw, t)) != NULL)
 		drv_tx(m, t->sta, s);
 }
@@ -803,7 +808,7 @@ wake(struct lxm *m, struct ieee80211_txq *t)
 	if (t == NULL)
 		return;
 	q = MTXQ(t);
-	if (q->held || skb_queue_empty(&q->q) || (m->stopped & (1UL << t->vif->hw_queue[t->ac])))
+	if (q->held || skb_queue_empty(&q->q) || blocked(m, t->vif->hw_queue[t->ac]))
 		return;
 	/* for those that ask with ieee80211_next_txq() */
 	linuxkpi_ieee80211_schedule_txq(&m->hw, t, false);
@@ -871,7 +876,7 @@ linuxkpi_ieee80211_tx_status_ext(struct ieee80211_hw *hw, struct ieee80211_tx_st
 int
 lxm_room(struct lxm *m)
 {
-	if (m->waiting >= ROOM_FULL) {
+	if (m->waiting >= ROOM_FULL || (m->away && m->ops->wake_tx_queue == NULL)) {
 		m->full = 1;
 		return (0);
 	}
@@ -997,7 +1002,7 @@ lxm_tx(struct lxm *m, struct lx_out *o, int flags, int keyid)
 		wake(m, t);
 		return;
 	}
-	if (m->stopped & (1UL << info->hw_queue)) {
+	if (blocked(m, info->hw_queue)) {
 		kfree_skb(s);		/* it will be asked for again */
 		return;
 	}
@@ -1055,7 +1060,7 @@ linuxkpi_ieee80211_rx(struct ieee80211_hw *hw, struct sk_buff *s, struct ieee802
 			n -= IEEE80211_CCMP_MIC_LEN;
 		/* A driver with several queues has compared the number itself, for
 		   each queue; here the frames of all of them come in any order. */
-		else if (st->flag & RX_FLAG_PN_VALIDATED)
+		else if ((st->flag & (RX_FLAG_PN_VALIDATED | RX_FLAG_IV_STRIPPED)) == RX_FLAG_PN_VALIDATED)
 			iv = IEEE80211_CCMP_HDR_LEN;
 		if (iv != 0 || (st->flag & RX_FLAG_IV_STRIPPED))
 			h->frame_control &= ~cpu_to_le16(IEEE80211_FCTL_PROTECTED);
@@ -1862,6 +1867,8 @@ void linuxkpi_ieee80211_stop_tx_ba(struct ieee80211_sta *sta, uint8_t tid) { if 
 #define SCAN_CARD	1		/* it does so by itself */
 #define SCAN_HERE	2		/* one channel after the other */
 
+static void send_own(struct lxm *, struct sk_buff *, int, int);
+
 static int band_ix(struct ieee80211_channel *c) { return (c->band == NL80211_BAND_2GHZ ? LX_BAND2 : LX_BAND5); }
 
 static void
@@ -1954,6 +1961,77 @@ scan_probe(struct lxm *m, struct ieee80211_channel *c)
 }
 
 static void
+flush(struct lxm *m)
+{
+	int i, j, left = 1;
+
+	for (i = 0; i < 20 && left && m->sta != NULL && !m->dead; i++) {
+		for (j = left = 0; j < TXQS; j++)
+			if (m->sta->txq[j] != NULL)
+				left += skb_queue_len(&MTXQ(m->sta->txq[j])->q);
+		if (left) {
+			UNLOCK(m);
+			tsleep_nsec(&m->waiting, 0, "wlflush", MSEC_TO_NSEC(10));
+			LOCK(m);
+		}
+	}
+	if (m->started && !m->dead && m->vif != NULL && m->ops->flush != NULL)
+		m->ops->flush(&m->hw, m->vif, BIT(IEEE80211_NUM_ACS) - 1, false);
+}
+
+void
+lxm_flush(struct lxm *m)
+{
+	if (!m->started || m->vif == NULL)
+		return;
+	LOCK(m);
+	flush(m);
+	UNLOCK(m);
+}
+
+int lxm_scans(struct lxm *m) { return (m->ops->hw_scan != NULL && !m->scans_here); }
+
+/*
+ * A look at other channels while there is a connection: the access point is
+ * told that we sleep, and keeps what it has for us until we are back.
+ */
+static void
+scan_away(struct lxm *m, int away)
+{
+	struct ieee80211_hdr *h;
+	struct sk_buff *s;
+
+	if (m->away == away || (away && (!m->vif->cfg.assoc || !m->on_channel)))
+		return;
+	if (!away) {
+		m->hw.conf.flags &= ~IEEE80211_CONF_OFFCHANNEL;
+		conf_channel(m, &m->home);
+		hw_config(m, IEEE80211_CONF_CHANGE_CHANNEL);
+		m->away = 0;
+	}
+	s = m->vif->cfg.assoc ? linuxkpi_ieee80211_nullfunc_get(&m->hw, m->vif, -1, false) : NULL;
+	if (s != NULL) {
+		h = (struct ieee80211_hdr *)s->data;
+		if (away)
+			h->frame_control |= cpu_to_le16(IEEE80211_FCTL_PM);
+		send_own(m, s, 7, IEEE80211_AC_VO);
+	}
+	if (away) {
+		m->away = 1;
+		if (m->ops->flush != NULL)
+			m->ops->flush(&m->hw, m->vif, BIT(IEEE80211_NUM_ACS) - 1, false);
+		else {
+			UNLOCK(m);
+			tsleep_nsec(&m->waiting, 0, "wlaway", MSEC_TO_NSEC(5));
+			LOCK(m);
+		}
+		m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
+	} else {
+		schedule_work(&m->run_queues);
+	}
+}
+
+static void
 scan_end(struct lxm *m)
 {
 	int tell = !m->scan_stop;
@@ -1961,6 +2039,8 @@ scan_end(struct lxm *m)
 	if (m->scanning == SCAN_NONE)
 		return;
 	if (m->scanning == SCAN_HERE) {
+		if (m->away)
+			scan_away(m, 0);
 		m->hw.conf.flags &= ~IEEE80211_CONF_OFFCHANNEL;
 		set_filter(m, m->filter & ~FIF_BCN_PRBRESP_PROMISC);
 		if (m->on_channel) {
@@ -1983,7 +2063,7 @@ scan_run(struct work_struct *w)
 	struct lxm *m = container_of(w, struct lxm, scan_work);
 	struct cfg80211_chan_def d;
 	struct ieee80211_channel *c;
-	int e, ms;
+	int e, ms, gone = 0;
 
 	LOCK(m);
 	if (m->scanning == SCAN_CARD) {
@@ -1997,6 +2077,9 @@ scan_run(struct work_struct *w)
 		c = linuxkpi_ieee80211_get_channel(&m->wiphy, m->scan_freq[m->scan_next++]);
 		if (c == NULL || (c->flags & IEEE80211_CHAN_DISABLED) || chandef_of(m, &d, c->center_freq, 0, 0) != 0)
 			continue;
+		scan_away(m, 1);
+		if (m->scanning != SCAN_HERE || m->scan_stop)
+			break;
 		conf_channel(m, &d);
 		if (hw_config(m, IEEE80211_CONF_CHANGE_CHANNEL) != 0)
 			continue;
@@ -2008,6 +2091,14 @@ scan_run(struct work_struct *w)
 		UNLOCK(m);
 		tsleep_nsec(&m->scan_stop, 0, "wlscan", MSEC_TO_NSEC(ms));
 		LOCK(m);
+		gone += ms;
+		if (m->away && gone >= SCAN_PASSIVE && m->scanning == SCAN_HERE && !m->scan_stop) {
+			scan_away(m, 0);
+			gone = 0;
+			UNLOCK(m);
+			tsleep_nsec(&m->scan_stop, 0, "wlscan", MSEC_TO_NSEC(SCAN_HOME));
+			LOCK(m);
+		}
 	}
 	if (m->scanning == SCAN_HERE)
 		scan_end(m);
@@ -2056,10 +2147,12 @@ lxm_scan(struct lxm *m, const struct lx_scan *s)
 	}
 	if (e == 1) {		/* the card leaves it to us */
 		m->scanning = SCAN_HERE;
+		m->scans_here = 1;
 		m->scan_next = 0;
 		if (m->ops->sw_scan_start != NULL)
 			m->ops->sw_scan_start(&m->hw, m->vif, m->vif->addr);
-		m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
+		if (!m->vif->cfg.assoc)
+			m->hw.conf.flags |= IEEE80211_CONF_OFFCHANNEL;
 		set_filter(m, m->filter | FIF_BCN_PRBRESP_PROMISC);
 		schedule_work(&m->scan_work);
 		e = 0;

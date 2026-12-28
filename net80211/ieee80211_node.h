@@ -388,6 +388,12 @@ struct ieee80211_node {
 	u_int64_t		ni_reqreplaycnt;
 	u_int8_t		ni_reqreplaycnt_ok;
 	u_int8_t		*ni_rsnie;
+#ifdef __FreeTNU__
+	/* an open network that names its twin with encryption (OWE) */
+	u_int8_t		ni_owe_bssid[IEEE80211_ADDR_LEN];
+	u_int8_t		ni_owe_len;
+	u_int8_t		ni_owe_essid[IEEE80211_NWID_LEN];
+#endif
 	struct ieee80211_key	ni_pairwise_key;
 	struct ieee80211_ptk	ni_ptk;
 	struct ieee80211_sae	ni_sae;

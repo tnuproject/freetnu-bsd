@@ -1590,6 +1590,10 @@ ieee80211_end_scan(struct ifnet *ifp)
 	if (ic->ic_opmode == IEEE80211_M_STA)
 		ieee80211_clean_inactive_nodes(ic, IEEE80211_INACT_SCAN);
 
+#ifdef __FreeTNU__
+	if (ic->ic_open && ic->ic_opmode == IEEE80211_M_STA && !bgscan)
+		freetnu_owe_choose(ic);
+#endif
 	ni = RBT_MIN(ieee80211_tree, &ic->ic_tree);
 
 #ifndef IEEE80211_STA_ONLY
@@ -1803,6 +1807,11 @@ ieee80211_choose_rsnparams(struct ieee80211com *ic)
 
 	/* filter out unsupported AKMPs */
 	ni->ni_rsnakms &= ic->ic_rsnakms;
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE)
+		;	/* (nothing else is wanted then) */
+	else
+#endif
 	/* prefer SAE and SHA-256 based AKMPs */
 	if (ieee80211_node_allow_wpa3(ic, ni))
 		ni->ni_rsnakms = IEEE80211_AKM_SAE;

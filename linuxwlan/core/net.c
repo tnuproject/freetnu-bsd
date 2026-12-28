@@ -40,6 +40,7 @@ int	ieee80211_can_use_ampdu(struct ieee80211com *, struct ieee80211_node *);
 
 #define SCAN_LONG	25		/* seconds: the card has forgotten it */
 #define SCAN_PAUSE	3		/* from one to the next that finds nothing */
+#define BG_SELDOM	64		/* half seconds until the next look for a better access point, and twice that... */
 #define SILENCE_ASK	3		/* seconds without the access point: it is asked */
 #define SILENCE_GONE	8
 #define DEAF_ASK	5		/* seconds that data went out and nothing came, with a card that */
@@ -71,9 +72,11 @@ struct lxn {
 	int			 ns_arg;
 	int			 joined;
 
-	int			 scanning;
+	int			 scanning;		/* SCAN_BG: without leaving the access point */
 	time_t			 scan_since;
-	struct task		 scan_task;
+	struct task		 scan_task, bg_task, roam_task;
+	void			*roam;			/* where to: net80211's, with the last frame for the old one */
+	size_t			 roam_size;
 	struct timeout		 scan_later;
 
 	struct task		 key_task;
@@ -107,13 +110,13 @@ static void add(struct lxn *n, struct task *t) { if (!n->closing && !n->gone) ta
 /* ---- the access point, for the driver ---- */
 
 static void
-bss(struct lxn *n, struct lx_bss *b)
+bss(struct lxn *n, struct lx_bss *b, enum ieee80211_state to)
 {
 	struct ieee80211com *ic = &n->ic;
 	struct ieee80211_node *ni = ic->ic_bss;
 	static const uint8_t ac[4] = { EDCA_AC_BE, EDCA_AC_BK, EDCA_AC_VI, EDCA_AC_VO };
 	struct ieee80211_channel *c = ni->ni_chan;
-	int i, ht, vht, he, sco, mid, off, before = ic->ic_state != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
+	int i, ht, vht, he, sco, mid, off, before = to != IEEE80211_S_RUN && !(ni->ni_flags & IEEE80211_NODE_HT);
 
 	memset(b, 0, sizeof(*b));
 	IEEE80211_ADDR_COPY(b->bssid, ni->ni_bssid);
@@ -222,8 +225,10 @@ elements(struct ieee80211com *ic, uint8_t *p, int mode, int five)
 	return (p);
 }
 
+#define SCAN_BG		2
+
 static int
-scan(struct lxn *n)
+scan(struct lxn *n, int bg)
 {
 	struct ieee80211com *ic = &n->ic;
 	struct ifnet *ifp = &ic->ic_if;
@@ -255,10 +260,12 @@ scan(struct lxn *n)
 		return (e);
 	}
 
+	n->scanning = bg ? SCAN_BG : 1;
+	n->scan_since = getuptime();
+	if (bg)
+		return (0);
 	if (IFM_MODE(ic->ic_media.ifm_cur->ifm_media) == IFM_AUTO)
 		ieee80211_setmode(ic, IEEE80211_MODE_AUTO);
-	n->scanning = 1;
-	n->scan_since = getuptime();
 	ieee80211_set_link_state(ic, LINK_STATE_DOWN);
 	ieee80211_node_cleanup(ic, ic->ic_bss);
 	ic->ic_state = IEEE80211_S_SCAN;
@@ -276,11 +283,88 @@ static void
 scan_done(void *a)
 {
 	struct lxn *n = a;
+	struct ieee80211com *ic = &n->ic;
+	int bg = n->scanning == SCAN_BG, s = splnet();
+
+	if (!n->closing && n->scanning && (!bg || ic->ic_state == IEEE80211_S_RUN)) {
+		n->scanning = 0;
+		ieee80211_end_scan(&ic->ic_if);
+		/* a card that has to leave the channel for it: not every few seconds */
+		if (bg && !lxm_scans(n->m) && ic->ic_bgscan_fail > 0 && ic->ic_bgscan_fail < BG_SELDOM)
+			ic->ic_bgscan_fail = BG_SELDOM;
+	}
+	splx(s);
+}
+
+/*
+ * What else is there, while the connection goes on? net80211 asks when the
+ * access point is weak, and `wifi scan`. It decides after that; when there is
+ * a better one of the same network it says so with lxn_roam().
+ */
+static int
+lxn_bgscan(struct ieee80211com *ic)
+{
+	struct lxn *n = (struct lxn *)ic;
+
+	if (n->closing || n->gone || n->scanning || !n->joined || n->ns_state != IEEE80211_S_RUN)
+		return (EBUSY);
+	add(n, &n->bg_task);
+	return (0);
+}
+
+static void
+bg_run(void *a)
+{
+	struct lxn *n = a;
+	struct ieee80211com *ic = &n->ic;
 	int s = splnet();
 
-	if (!n->closing && n->scanning) {
-		n->scanning = 0;
-		ieee80211_end_scan(&n->ic.ic_if);
+	if (!n->closing && !n->scanning && ic->ic_state == IEEE80211_S_RUN && n->ns_state == IEEE80211_S_RUN &&
+	    (ic->ic_flags & IEEE80211_F_BGSCAN) && scan(n, 1) != 0) {
+		ic->ic_flags &= ~IEEE80211_F_BGSCAN;
+		ic->ic_bgscan_fail = BG_SELDOM;
+	}
+	splx(s);
+}
+
+static void
+lxn_roam(struct ieee80211com *ic, struct ieee80211_node_switch_bss_arg *arg, size_t size)
+{
+	struct lxn *n = (struct lxn *)ic;
+
+	free(n->roam, M_DEVBUF, n->roam_size);
+	n->roam = arg;
+	n->roam_size = size;
+	add(n, &n->roam_task);
+}
+
+static void
+roam_run(void *a)
+{
+	struct lxn *n = a;
+	struct ieee80211com *ic = &n->ic;
+	struct ieee80211_node *ni = ic->ic_bss;
+	int tid, s = splnet();
+
+	if (n->closing || n->roam == NULL || ic->ic_state != IEEE80211_S_RUN || !(ic->ic_flags & IEEE80211_F_BGSCAN)) {
+		free(n->roam, M_DEVBUF, n->roam_size);
+		n->roam = NULL;
+		splx(s);
+		return;
+	}
+	/* no more data goes out (IEEE80211_F_TX_MGMT_ONLY); what waits goes first */
+	for (tid = 0; tid < 8; tid++)
+		if (n->tx_run & (1 << tid)) {
+			lxm_ba_tx(n->m, tid, LXM_BA_STOP, NULL, 0);
+			ieee80211_node_tx_ba_clear(ni, tid);
+		}
+	n->tx_run = n->tx_ask = n->tx_asked = 0;
+	lxm_flush(n->m);
+	if (!n->closing && ic->ic_state == IEEE80211_S_RUN && (ic->ic_flags & IEEE80211_F_BGSCAN)) {
+		ni->ni_unref_arg = n->roam;
+		ni->ni_unref_arg_size = n->roam_size;
+		n->roam = NULL;
+		ieee80211_node_tx_stopped(ic, ni);
 	}
 	splx(s);
 }
@@ -343,8 +427,11 @@ state_run(void *a)
 	if (n->scanning) {
 		lxm_scan_stop(n->m);
 		n->scanning = 0;
+		ic->ic_flags &= ~IEEE80211_F_BGSCAN;
 	}
 	if (to <= IEEE80211_S_AUTH && n->joined) {
+		if (from == IEEE80211_S_RUN && to == IEEE80211_S_AUTH)
+			lxm_flush(n->m);	/* (the old one is told) */
 		lxm_leave(n->m);
 		n->joined = 0;
 		n->have = 0;
@@ -353,12 +440,12 @@ state_run(void *a)
 		goto out;
 	switch (to) {
 	case IEEE80211_S_SCAN:
-		e = scan(n);
+		e = scan(n, 0);
 		if (e == 0)
 			goto out;
 		break;
 	case IEEE80211_S_AUTH:
-		bss(n, &b);
+		bss(n, &b, to);
 		n->joined = 1;
 		n->have = 0;
 		n->rx_on = n->rx_off = n->rx_offl = n->tx_ask = n->tx_run = n->tx_off = n->tx_asked = 0;
@@ -371,7 +458,7 @@ state_run(void *a)
 		lxm_prepare(n->m, 1);
 		break;
 	case IEEE80211_S_RUN:
-		bss(n, &b);
+		bss(n, &b, to);
 		e = lxm_assoc(n->m, &b);
 		n->heard = getuptime(), n->unheard = 0;
 		break;
@@ -722,7 +809,7 @@ update_run(void *a)
 	int s = splnet();
 
 	if (!n->closing && n->ic.ic_state == IEEE80211_S_RUN && n->joined) {
-		bss(n, &b);
+		bss(n, &b, IEEE80211_S_RUN);
 		lxm_update(n->m, &b);
 	}
 	splx(s);
@@ -1077,6 +1164,8 @@ lxn_stop(struct lxn *n)
 	timeout_del(&n->scan_later);
 	task_del(n->tq, &n->state_task);
 	task_del(n->tq, &n->scan_task);
+	task_del(n->tq, &n->bg_task);
+	task_del(n->tq, &n->roam_task);
 	task_del(n->tq, &n->key_task);
 	task_del(n->tq, &n->ba_task);
 	task_del(n->tq, &n->prep_task);
@@ -1093,6 +1182,9 @@ lxn_stop(struct lxn *n)
 	n->ns_state = IEEE80211_S_INIT;
 	splx(s);
 	n->joined = n->scanning = 0;
+	ic->ic_flags &= ~IEEE80211_F_BGSCAN;
+	free(n->roam, M_DEVBUF, n->roam_size);
+	n->roam = NULL;
 	n->nkeys = 0;
 	lxm_stop(n->m);
 }
@@ -1301,6 +1393,8 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	rw_init(&n->lock, "lxwlan");
 	task_set(&n->state_task, state_run, n);
 	task_set(&n->scan_task, scan_done, n);
+	task_set(&n->bg_task, bg_run, n);
+	task_set(&n->roam_task, roam_run, n);
 	task_set(&n->key_task, keys_run, n);
 	task_set(&n->ba_task, ba_run, n);
 	task_set(&n->prep_task, prep_run, n);
@@ -1363,6 +1457,8 @@ lxn_attach(struct lxm *m, struct device *dev, const struct lx_caps *c)
 	ieee80211_ifattach(ifp);
 	n->newstate = ic->ic_newstate;
 	ic->ic_newstate = lxn_newstate;
+	ic->ic_bgscan_start = lxn_bgscan;
+	ic->ic_bgscan_done = lxn_roam;
 	ic->ic_set_key = lxn_set_key;
 	ic->ic_updateprot = lxn_update;
 	ic->ic_updateslot = lxn_update;

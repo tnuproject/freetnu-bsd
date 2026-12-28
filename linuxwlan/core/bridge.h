@@ -93,6 +93,8 @@ int	 lxm_start(struct lxm *);
 void	 lxm_stop(struct lxm *);
 int	 lxm_scan(struct lxm *, const struct lx_scan *);
 void	 lxm_scan_stop(struct lxm *);
+int	 lxm_scans(struct lxm *);	/* the card does it by itself, and stays with the access point meanwhile */
+void	 lxm_flush(struct lxm *);	/* what waits goes out, for a moment */
 int	 lxm_join(struct lxm *, const struct lx_bss *);	/* before it is asked for anything */
 void	 lxm_prepare(struct lxm *, int assoc);	/* before a further request to authenticate, or to associate */
 int	 lxm_assoc(struct lxm *, const struct lx_bss *);

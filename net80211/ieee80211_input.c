@@ -1555,6 +1555,10 @@ ieee80211_parse_rsn_akm(const u_int8_t selector[4])
 			return IEEE80211_AKM_SHA256_PSK;
 		case 8:	/* SAE */
 			return IEEE80211_AKM_SAE;
+#ifdef __FreeTNU__
+		case 18: /* OWE */
+			return IEEE80211_AKM_OWE;
+#endif
 		}
 	}
 	return IEEE80211_AKM_NONE;	/* ignore unknown AKMs */
@@ -1751,6 +1755,9 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, struct mbuf *m,
 	const u_int8_t *frm, *efrm, *csa, *xcsa;
 	const u_int8_t *tstamp, *ssid, *rates, *xrates, *edcaie, *wmmie, *tim;
 	const u_int8_t *rsnie, *rsnxeie, *wpaie;
+#ifdef __FreeTNU__
+	const u_int8_t *owe = NULL;
+#endif
 	const u_int8_t *htcaps, *htop, *vhtcaps, *vhtop, *hecaps, *heop;
 	u_int16_t capinfo, bintval;
 	u_int8_t chan, bchan, erp, wmm_qosinfo;
@@ -1903,6 +1910,11 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, struct mbuf *m,
 				    frm[5] == 2 && frm[6] == 1)
 					wmmie = frm;
 			}
+#ifdef __FreeTNU__
+			/* the Wi-Fi Alliance's "OWE transition mode" */
+			else if (memcmp(frm + 2, "\x50\x6f\x9a\x1c", 4) == 0)
+				owe = frm;
+#endif
 			break;
 		}
 		frm += 2 + frm[1];
@@ -1970,6 +1982,15 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, struct mbuf *m,
 	}
 #endif
 
+#ifdef __FreeTNU__
+	ni->ni_owe_len = 0;
+	if (owe != NULL && owe[1] >= 11 && owe[12] != 0 &&
+	    owe[12] <= IEEE80211_NWID_LEN && owe[1] >= 11 + owe[12]) {
+		IEEE80211_ADDR_COPY(ni->ni_owe_bssid, &owe[6]);
+		ni->ni_owe_len = owe[12];
+		memcpy(ni->ni_owe_essid, &owe[13], owe[12]);
+	}
+#endif
 	ni->ni_chan = &ic->ic_channels[chan];
 	ni->ni_flags &= ~IEEE80211_NODE_CSA;
 	if (csa != NULL || xcsa != NULL)
@@ -2782,6 +2803,9 @@ ieee80211_recv_assoc_resp(struct ieee80211com *ic, struct mbuf *m,
 	const u_int8_t *frm, *efrm;
 	const u_int8_t *rates, *xrates, *edcaie, *wmmie, *htcaps, *htop;
 	const u_int8_t *vhtcaps, *vhtop, *hecaps, *heop;
+#ifdef __FreeTNU__
+	const u_int8_t *owe = NULL;
+#endif
 	u_int16_t capinfo, status, associd;
 	u_int8_t rate, wmm_qosinfo;
 	int has_wmm_qosinfo = 0;
@@ -2857,6 +2881,11 @@ ieee80211_recv_assoc_resp(struct ieee80211com *ic, struct mbuf *m,
 			case IEEE80211_ELEMID_EXT_HEOP:
 				heop = frm;
 				break;
+#ifdef __FreeTNU__
+			case IEEE80211_ELEMID_EXT_OWE_DH:
+				owe = frm;
+				break;
+#endif
 			}
 			break;
 		case IEEE80211_ELEMID_VENDOR:
@@ -2880,6 +2909,12 @@ ieee80211_recv_assoc_resp(struct ieee80211com *ic, struct mbuf *m,
 		DPRINTF(("invalid supported rates element\n"));
 		return;
 	}
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE &&
+	    (ic->ic_flags & IEEE80211_F_RSNON) &&
+	    freetnu_owe_answer(ic, owe) != 0)
+		return;
+#endif
 	rate = ieee80211_setup_rates(ic, ni, rates, xrates,
 	    IEEE80211_F_DOSORT | IEEE80211_F_DOFRATE | IEEE80211_F_DONEGO |
 	    IEEE80211_F_DODEL);

@@ -39,6 +39,10 @@
 
 #include <net80211/ieee80211_var.h>
 #include <net80211/ieee80211_priv.h>
+#ifdef __FreeTNU__
+#define ieee80211_eapol_key_check_mic(key, kck) \
+	freetnu_eapol_key_check_mic(ni->ni_rsnakms, key, kck)
+#endif
 
 void	ieee80211_recv_4way_msg1(struct ieee80211com *,
 	    struct ieee80211_eapol_key *, struct ieee80211_node *);
@@ -126,6 +130,12 @@ ieee80211_eapol_key_input(struct ieee80211com *ic, struct mbuf *m,
 
 	/* discard EAPOL-Key frames with an unknown descriptor version */
 	desc = info & EAPOL_KEY_VERSION_MASK;
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE) {
+		if (desc != EAPOL_KEY_DESC_USE_AKM)
+			goto done;
+	} else
+#endif
 	if (ieee80211_node_allow_wpa3(ic, ni) &&
 	    ni->ni_sae.sae_state == SAE_STATE_ACCEPTED) {
 		if (desc != EAPOL_KEY_DESC_USE_AKM)
@@ -133,6 +143,11 @@ ieee80211_eapol_key_input(struct ieee80211com *ic, struct mbuf *m,
 	} else if (desc < EAPOL_KEY_DESC_V1 || desc > EAPOL_KEY_DESC_V3)
 		goto done;
 
+#ifdef __FreeTNU__
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE)
+		;	/* (looked at above) */
+	else
+#endif
 	if (ieee80211_is_sha256_akm(ni->ni_rsnakms)) {
 		if (ieee80211_node_allow_wpa3(ic, ni) &&
 		    ni->ni_sae.sae_state == SAE_STATE_ACCEPTED) {
@@ -248,6 +263,14 @@ ieee80211_recv_4way_msg1(struct ieee80211com *ic,
 	if (pmkid != NULL && pmkid[1] != 4 + 16)
 		return;
 
+#ifdef __FreeTNU__
+	/* the key that the association has brought (freetnu_owe_answer()) */
+	if (ni->ni_rsnakms == IEEE80211_AKM_OWE) {
+		if (!ic->ic_owe_ready)
+			return;
+		memcpy(ni->ni_pmk, ic->ic_owe_pmk, IEEE80211_PMK_LEN);
+	} else
+#endif
 	if (ieee80211_is_8021x_akm(ni->ni_rsnakms)) {
 		/* retrieve the PMK for this (AP,PMKID) */
 		pmk = ieee80211_pmksa_find(ic, ni,
@@ -701,6 +724,9 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
 				DPRINTF(("marking port %s valid\n",
 				    ether_sprintf(ni->ni_macaddr)));
 				ni->ni_port_valid = 1;
+#ifdef __FreeTNU__
+				ic->ic_owe_fails = 0;
+#endif
 				ieee80211_set_link_state(ic, LINK_STATE_UP);
 			}
 			ni->ni_assoc_fail = 0;

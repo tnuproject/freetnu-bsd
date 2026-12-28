@@ -366,6 +366,15 @@ struct ieee80211com {
 	int			ic_mbps;	/* FreeTNU: what the last frame came at, or 0 */
 	u_int32_t		ic_scans;	/* how many scans came to their end */
 	u_int32_t		ic_assocs;	/* how often it was let in anywhere */
+	/* an open network is wanted: with encryption (OWE) if it has that */
+	u_int8_t		ic_open;
+	u_int8_t		ic_open_len;
+	u_int8_t		ic_open_essid[IEEE80211_NWID_LEN];
+	u_int8_t		ic_owe_fails;	/* since the last time that it went well */
+	u_int8_t		ic_owe_ready;	/* ic_owe_pmk is for this association */
+	u_int8_t		ic_owe_secret[32];
+	u_int8_t		ic_owe_public[32];
+	u_int8_t		ic_owe_pmk[IEEE80211_PMK_LEN];
 #endif
 
 	TAILQ_HEAD(, ieee80211_pmk) ic_pmksa;	/* PMKSA cache */
