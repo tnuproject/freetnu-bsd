@@ -344,6 +344,30 @@ static const struct pci_matchid bwfm_pci_devices[] = {
 	{ PCI_VENDOR_BROADCOM, PCI_PRODUCT_BROADCOM_BCM4371 },
 	{ PCI_VENDOR_BROADCOM, PCI_PRODUCT_BROADCOM_BCM4378 },
 	{ PCI_VENDOR_BROADCOM, PCI_PRODUCT_BROADCOM_BCM4387 },
+#ifdef __FreeTNU__
+	/* the others that Linux's brcmfmac knows, with one band or two */
+	{ PCI_VENDOR_BROADCOM, 0x43df },	/* BCM4354 */
+	{ PCI_VENDOR_BROADCOM, 0x4354 },
+	{ PCI_VENDOR_BROADCOM, 0x4355 },	/* BCM4355, BCM54591 */
+	{ PCI_VENDOR_BROADCOM, 0x43dc },
+	{ PCI_VENDOR_BROADCOM, 0x4417 },
+	{ PCI_VENDOR_BROADCOM, 0x43d3 },	/* BCM43567 */
+	{ PCI_VENDOR_BROADCOM, 0x43d9 },	/* BCM43570 */
+	{ PCI_VENDOR_BROADCOM, 0xaa31 },
+	{ PCI_VENDOR_BROADCOM, 0x43e9 },	/* BCM4358 */
+	{ PCI_VENDOR_BROADCOM, 0x43ef },	/* BCM4359 */
+	{ PCI_VENDOR_BROADCOM, 0x4415 },	/* BCM43596 */
+	{ PCI_VENDOR_BROADCOM, 0x4464 },	/* BCM4364 */
+	{ PCI_VENDOR_BROADCOM, 0x4365 },	/* BCM4365 */
+	{ PCI_VENDOR_BROADCOM, 0x43ca },
+	{ PCI_VENDOR_BROADCOM, 0x43cb },
+	{ PCI_VENDOR_BROADCOM, 0x43cc },
+	{ PCI_VENDOR_BROADCOM, 0x43c3 },	/* BCM4366 */
+	{ PCI_VENDOR_BROADCOM, 0x43c4 },
+	{ PCI_VENDOR_BROADCOM, 0x43c5 },
+	{ PCI_VENDOR_BROADCOM, 0x4488 },	/* BCM4377 */
+	{ PCI_VENDOR_BROADCOM, 0x449d },	/* BCM43752 */
+#endif
 };
 
 int
@@ -474,6 +498,12 @@ bwfm_pci_preinit(struct bwfm_softc *bwfm)
 		break;
 	case BRCM_CC_4355_CHIP_ID:
 		chip = "4355c1";
+#ifdef __FreeTNU__
+		if (bwfm->sc_chip.ch_chiprev <= 10)
+			chip = "4355";
+		else if (bwfm->sc_chip.ch_chiprev == 13)
+			chip = "54591";
+#endif
 		break;
 	case BRCM_CC_4356_CHIP_ID:
 		chip = "4356";
@@ -502,6 +532,39 @@ bwfm_pci_preinit(struct bwfm_softc *bwfm)
 	case BRCM_CC_4387_CHIP_ID:
 		chip = "4387c2";
 		break;
+#ifdef __FreeTNU__
+	case BRCM_CC_4354_CHIP_ID:
+		chip = "4354";
+		break;
+	case BRCM_CC_43567_CHIP_ID:
+	case BRCM_CC_43569_CHIP_ID:
+	case BRCM_CC_43570_CHIP_ID:
+		chip = "43570";
+		break;
+	case BRCM_CC_4358_CHIP_ID:
+		chip = "4358";
+		break;
+	case BRCM_CC_4359_CHIP_ID:
+		chip = bwfm->sc_chip.ch_chiprev <= 8 ? "4359" : "4359c";
+		break;
+	case BRCM_CC_4365_CHIP_ID:
+		chip = bwfm->sc_chip.ch_chiprev <= 3 ? "4365b" : "4365c";
+		break;
+	case BRCM_CC_43525_CHIP_ID:
+		chip = "4365c";
+		break;
+	case BRCM_CC_4366_CHIP_ID:
+		chip = bwfm->sc_chip.ch_chiprev <= 3 ? "4366b" : "4366c";
+		break;
+	case BRCM_CC_43465_CHIP_ID:
+	case BRCM_CC_43664_CHIP_ID:
+	case BRCM_CC_43666_CHIP_ID:
+		chip = "4366c";
+		break;
+	case CY_CC_43752_CHIP_ID:
+		chip = "43752";
+		break;
+#endif
 	default:
 		printf("%s: unknown firmware for chip %s\n",
 		    DEVNAME(sc), bwfm->sc_chip.ch_name);

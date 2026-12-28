@@ -517,6 +517,9 @@ const struct cfattach qwx_pci_ca = {
 #define PCI_PRODUCT_QUALCOMM_QCN9074	0x1104
 
 static const struct pci_matchid qwx_pci_devices[] = {
+#ifdef __FreeTNU__
+	{ PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_QCA6390 },
+#endif
 #if notyet
 	{ PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_QCA6390 },
 	{ PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_QCN9074 },
@@ -614,6 +617,19 @@ const struct qwx_msi_config qwx_msi_config[] = {
 		},
 		.hw_rev = ATH11K_HW_QCA2066_HW21,
 	},
+#ifdef __FreeTNU__
+	{
+		.total_vectors = 32,
+		.total_users = 4,
+		.users = (struct qwx_msi_user[]) {
+			{ .name = "MHI", .num_vectors = 3, .base_vector = 0 },
+			{ .name = "CE", .num_vectors = 10, .base_vector = 3 },
+			{ .name = "WAKE", .num_vectors = 1, .base_vector = 13 },
+			{ .name = "DP", .num_vectors = 18, .base_vector = 14 },
+		},
+		.hw_rev = ATH11K_HW_QCA6698AQ_HW21,
+	},
+#endif
 };
 
 int
@@ -940,6 +956,11 @@ qwx_pci_attach(struct device *parent, struct device *self, void *aux)
 				case 0x1019d0e1:
 					sc->sc_hw_rev = ATH11K_HW_QCA2066_HW21;
 					break;
+#ifdef __FreeTNU__
+				case 0x001e60e1:
+					sc->sc_hw_rev = ATH11K_HW_QCA6698AQ_HW21;
+					break;
+#endif
 				default:
 					sc->sc_hw_rev = ATH11K_HW_WCN6855_HW21;
 				}

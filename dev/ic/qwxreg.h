@@ -58,6 +58,9 @@ enum ath11k_hw_rev {
 	ATH11K_HW_WCN6750_HW10,
 	ATH11K_HW_IPQ5018_HW10,
 	ATH11K_HW_QCA2066_HW21,
+#ifdef __FreeTNU__
+	ATH11K_HW_QCA6698AQ_HW21,
+#endif
 };
 
 enum ath11k_firmware_mode {
