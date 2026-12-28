@@ -33,21 +33,27 @@
 static inline int
 mod_timer(struct timeout *to, unsigned long j)
 {
+#ifdef __FreeTNU__
+	unsigned long now = jiffies;
+
+	return timeout_add_msec(to, j <= now ? 1 : j - now);
+#else
 	if (j <= jiffies)
 		return timeout_add(to, 1);
 	return timeout_add(to, j - jiffies);
+#endif
 }
 
 static inline unsigned long
 round_jiffies_up(unsigned long j)
 {
-	return roundup(j, hz);
+	return roundup(j, HZ);
 }
 
 static inline unsigned long
 round_jiffies_up_relative(unsigned long j)
 {
-	return roundup(j, hz);
+	return roundup(j, HZ);
 }
 
 #endif

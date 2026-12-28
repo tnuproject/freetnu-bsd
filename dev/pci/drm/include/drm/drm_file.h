@@ -299,6 +299,10 @@ struct drm_file {
 	struct drm_minor *minor;
 
 	int fminor;
+#ifdef __FreeTNU__
+	/** @opener: the program that opened it (freetnu_gfx_program()) */
+	uint64_t opener;
+#endif
 
 	/**
 	 * @object_idr:

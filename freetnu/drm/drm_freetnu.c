@@ -27,6 +27,7 @@
 #include <drm/drm_drv.h>
 #include <drm/drm_edid.h>
 #include <drm/drm_encoder.h>
+#include <drm/drm_auth.h>
 #include <drm/drm_file.h>
 #include <drm/drm_gem.h>
 #include <drm/drm_modeset_lock.h>
@@ -173,6 +174,29 @@ gfx_poll(int m)
 	ready = !list_empty(&f->event_list);
 	mtx_leave(&dev->event_lock);
 	return (ready);
+}
+
+/* Does this open file have the display? */
+static int
+gfx_master(int m)
+{
+	struct drm_device *dev = drm_get_device_from_kdev(m);
+	struct drm_file *f;
+
+	if (dev == NULL || (f = drm_find_file_by_minor(dev, m)) == NULL)
+		return (0);
+	return (drm_is_primary_client(f) && drm_is_current_master(f));
+}
+
+static const void *
+gfx_events(int m)
+{
+	struct drm_device *dev = drm_get_device_from_kdev(m);
+	struct drm_file *f;
+
+	if (dev == NULL || (f = drm_find_file_by_minor(dev, m)) == NULL)
+		return (NULL);
+	return (&f->rsel);
 }
 
 static void *
@@ -331,6 +355,8 @@ static struct freetnu_gfx_ops gfx_ops = {
 	.file_mmap	= freetnu_file_mmap,
 	.file_label	= freetnu_file_label,
 	.vt		= gfx_vt,
+	.master		= gfx_master,
+	.events		= gfx_events,
 };
 
 /* ---- attaching ---- */

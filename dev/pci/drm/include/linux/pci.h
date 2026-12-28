@@ -72,6 +72,14 @@ struct pci_dev {
 
 	struct pci_acpi dev;
 	struct device *_dev;
+#ifdef __FreeTNU__
+	/* the six windows, see pci_measure() */
+	struct {
+		bus_addr_t start;
+		bus_size_t len;
+	} window[6];
+	bool measured;
+#endif
 };
 #define PCI_ANY_ID (uint16_t) (~0U)
 
@@ -595,6 +603,59 @@ dev_is_pci(struct device *dev)
 	return true;
 }
 
+#ifdef __FreeTNU__
+/*
+ * How large a window of a card is can only be asked by moving it, and the card
+ * answers nobody meanwhile: a program that reads its memory in that moment gets
+ * zeros, and what it writes is lost. Linux asks once, when it finds the device,
+ * and its drivers rely on that: nouveau wants the address for every buffer that
+ * a program maps. So this happens when the card is attached (drm_drv.c), and
+ * again only after its windows were given another size.
+ */
+static inline void
+pci_measure(struct pci_dev *pdev)
+{
+	pcireg_t mtype;
+	bus_addr_t start;
+	bus_size_t size;
+	int bn, bar;
+
+	memset(pdev->window, 0, sizeof(pdev->window));
+	for (bn = 0; bn < 6; bn++) {
+		bar = 0x10 + (bn * 4);
+		mtype = pci_mapreg_type(pdev->pc, pdev->tag, bar);
+		if (pci_mapreg_info(pdev->pc, pdev->tag, bar,
+		    mtype, &start, &size, NULL) == 0) {
+			pdev->window[bn].start = start;
+			pdev->window[bn].len = size;
+		}
+		/* the next register is the upper half of this address */
+		if (mtype == (PCI_MAPREG_TYPE_MEM | PCI_MAPREG_MEM_TYPE_64BIT))
+			bn++;
+	}
+	pdev->measured = true;
+}
+
+static inline bus_addr_t
+pci_resource_start(struct pci_dev *pdev, int bn)
+{
+	if (bn < 0 || bn >= 6)
+		return 0;
+	if (!pdev->measured)
+		pci_measure(pdev);
+	return pdev->window[bn].start;
+}
+
+static inline bus_size_t
+pci_resource_len(struct pci_dev *pdev, int bn)
+{
+	if (bn < 0 || bn >= 6)
+		return 0;
+	if (!pdev->measured)
+		pci_measure(pdev);
+	return pdev->window[bn].len;
+}
+#else
 static inline bus_addr_t
 pci_resource_start(struct pci_dev *pdev, int bn)
 {
@@ -624,6 +685,7 @@ pci_resource_len(struct pci_dev *pdev, int bn)
 		return 0;
 	return size;
 }
+#endif
 
 static inline int
 pci_sriov_get_totalvfs(struct pci_dev *pdev)

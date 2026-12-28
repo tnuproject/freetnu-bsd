@@ -478,3 +478,16 @@ freetnu_usleep(unsigned long min, unsigned long max)
 	delay((min + max) / 2);
 	last = nsecuptime();
 }
+
+/* Linux's msleep(): with a spin lock held, or before there are threads, spin. */
+void
+freetnu_msleep(unsigned long ms)
+{
+	if (cold || !freetnu_can_sleep() || curcpu()->ci_ilevel != IPL_NONE) {
+		while (ms-- > 0)
+			delay(1000);
+		return;
+	}
+	if (ms > 0)
+		tsleep_nsec(&nowake, PWAIT, "msleep", MSEC_TO_NSEC(ms));
+}

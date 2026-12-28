@@ -13,10 +13,15 @@ static inline void
 cpu_relax(void)
 {
 	CPU_BUSY_CYCLE();
+#ifdef __FreeTNU__
+	if (cold)
+		delay(10);
+#else
 	if (cold) {
 		delay(tick);
 		jiffies++;
 	}
+#endif
 }
 
 #ifndef CACHELINESIZE

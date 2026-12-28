@@ -137,6 +137,13 @@ struct ttm_buffer_object {
 	 * reservation lock.
 	 */
 	struct sg_table *sg;
+#ifdef __FreeTNU__
+	/** @in_programs: a page was entered into a program since the last unmap */
+	bool in_programs;
+	/** @program: who made it (freetnu_gfx_program()) */
+	uint64_t program;
+	bool charged;
+#endif
 };
 
 #define TTM_BO_MAP_IOMEM_MASK 0x80
@@ -457,6 +464,9 @@ int ttm_bo_mem_space(struct ttm_buffer_object *bo,
 		     struct ttm_operation_ctx *ctx);
 
 void ttm_bo_unmap_virtual(struct ttm_buffer_object *bo);
+#ifdef __FreeTNU__
+void freetnu_ttm_bo_unmap_pages(struct ttm_buffer_object *bo);
+#endif
 /*
  * ttm_bo_util.c
  */

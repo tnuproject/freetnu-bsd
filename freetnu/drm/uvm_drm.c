@@ -37,6 +37,21 @@ int	physmem;
 static struct vm_map kernel_map_store;
 struct vm_map *kernel_map = &kernel_map_store;
 
+/*
+ * A buffer of a few megabytes takes milliseconds to get, to clear, to copy and
+ * to give back: others run in between, where the caller may sleep.
+ */
+void
+freetnu_drm_breathe(void)
+{
+	if (cold || curcpu()->ci_ilevel != IPL_NONE || !freetnu_can_sleep())
+		return;
+	if (freetnu_should_yield())
+		freetnu_yield();
+	else
+		freetnu_gfx_breathe();
+}
+
 /* ---- pages ---- */
 
 static void
@@ -138,6 +153,8 @@ uvm_pglistalloc(psize_t size, paddr_t low, paddr_t high, paddr_t alignment,
 		while (align < run)
 			align <<= 1;
 	while (done < n) {
+		if (flags & UVM_PLA_WAITOK)
+			freetnu_drm_breathe();
 		pa = freetnu_contig_alloc(run, align, high);
 		if (pa == 0) {
 			if ((flags & UVM_PLA_WAITOK) && run == 1 && !cold &&
@@ -212,6 +229,8 @@ struct aobj {
 	struct uvm_object	a_obj;
 	size_t			a_npages;
 	struct vm_page		**a_pages;
+	uint64_t		a_program;	/* its pages count for this one */
+	uint64_t		a_maker;	/* and this structure for that */
 };
 
 void
@@ -237,18 +256,39 @@ uvm_obj_destroy(struct uvm_object *uobj)
 	uobj->vmobjlock = NULL;
 }
 
-/* An anonymous object: zeroes until written. Pages come when needed. */
+/* What an object takes before it has a page. */
+static int64_t
+aobj_own_pages(size_t npages)
+{
+	return (1 + npages * sizeof(struct vm_page *) / PAGE_SIZE);
+}
+
+/*
+ * An anonymous object: zeroes until written. Pages come when needed. NULL if
+ * the program has too much already.
+ */
 struct uvm_object *
 uao_create(vsize_t size, int flags)
 {
+	uint64_t program = freetnu_gfx_program();
 	struct aobj *a;
 
+	if (!freetnu_gfx_charge(program, aobj_own_pages(atop(round_page(size)))))
+		return (NULL);
 	a = malloc(sizeof(*a), M_DRM, M_WAITOK | M_ZERO);
 	a->a_npages = atop(round_page(size));
+	a->a_program = a->a_maker = program;
 	a->a_pages = mallocarray(MAX(a->a_npages, 1), sizeof(struct vm_page *),
 	    M_DRM, M_WAITOK | M_ZERO);
 	uvm_obj_init(&a->a_obj, &aobj_ops, 1);
 	return (&a->a_obj);
+}
+
+/* Made on behalf of another program (before it has pages). */
+void
+freetnu_uao_charge_to(struct uvm_object *uobj, uint64_t program)
+{
+	((struct aobj *)uobj)->a_program = program;
 }
 
 void
@@ -260,15 +300,25 @@ uao_reference(struct uvm_object *uobj)
 static void
 aobj_free_range(struct aobj *a, size_t first, size_t last)
 {
-	size_t i;
+	struct vm_page *pg[64];
+	uint64_t pa[64];
+	size_t i = first, j, n;
 
-	for (i = first; i < last && i < a->a_npages; i++) {
-		if (a->a_pages[i] == NULL || a->a_pages[i]->wire_count != 0)
-			continue;
-		freetnu_gfx_user_revoke(VM_PAGE_TO_PHYS(a->a_pages[i]));
-		page_free(a->a_pages[i]);
-		a->a_pages[i] = NULL;
-		a->a_obj.uo_npages--;
+	/* out of the programs first, many at once: that stops the others */
+	while (i < last && i < a->a_npages) {
+		for (n = 0; n < nitems(pg) && i < last && i < a->a_npages; i++) {
+			if (a->a_pages[i] == NULL ||
+			    a->a_pages[i]->wire_count != 0)
+				continue;
+			pg[n] = a->a_pages[i];
+			pa[n++] = VM_PAGE_TO_PHYS(a->a_pages[i]);
+			a->a_pages[i] = NULL;
+		}
+		freetnu_gfx_user_revoke(pa, n);
+		for (j = 0; j < n; j++)
+			page_free(pg[j]);
+		a->a_obj.uo_npages -= n;
+		freetnu_gfx_charge(a->a_program, -(int64_t)n);
 	}
 }
 
@@ -283,7 +333,12 @@ uao_detach(struct uvm_object *uobj)
 	for (i = 0; i < a->a_npages; i++)
 		if (a->a_pages[i] != NULL)
 			a->a_pages[i]->wire_count = 0;
-	aobj_free_range(a, 0, a->a_npages);
+	/* (nobody can find it any more) */
+	for (i = 0; i < a->a_npages; i += 256) {
+		aobj_free_range(a, i, MIN(i + 256, a->a_npages));
+		freetnu_drm_breathe();
+	}
+	freetnu_gfx_charge(a->a_maker, -aobj_own_pages(a->a_npages));
 	free(a->a_pages, M_DRM,
 	    MAX(a->a_npages, 1) * sizeof(struct vm_page *));
 	uvm_obj_destroy(uobj);
@@ -300,13 +355,18 @@ aobj_page(struct aobj *a, size_t i)
 		return (NULL);
 	if ((pg = a->a_pages[i]) != NULL)
 		return (pg);
+	if (!freetnu_gfx_charge(a->a_program, 1))
+		return (NULL);
 	TAILQ_INIT(&one);
 	if (uvm_pglistalloc(PAGE_SIZE, 0, -1, 0, 0, &one, 1,
-	    UVM_PLA_WAITOK | UVM_PLA_ZERO) != 0)
+	    UVM_PLA_WAITOK | UVM_PLA_ZERO) != 0) {
+		freetnu_gfx_charge(a->a_program, -1);
 		return (NULL);
+	}
 	pg = TAILQ_FIRST(&one);
 	/* the allocation may have slept, and someone else been here */
 	if (a->a_pages[i] != NULL) {
+		freetnu_gfx_charge(a->a_program, -1);
 		page_free(pg);
 		return (a->a_pages[i]);
 	}
@@ -327,6 +387,8 @@ uvm_obj_wire(struct uvm_object *uobj, voff_t start, voff_t end,
 
 	KASSERT(uobj->pgops == &aobj_ops);
 	for (i = atop(start); i < atop(round_page(end)); i++) {
+		if (i % 16 == 0)
+			freetnu_drm_breathe();
 		pg = aobj_page(a, i);
 		if (pg == NULL) {
 			uvm_obj_unwire(uobj, start, ptoa((voff_t)i));
@@ -449,7 +511,9 @@ pmap_remove(struct pmap *pm, vaddr_t start, vaddr_t end)
 void
 pmap_page_remove(struct vm_page *pg)
 {
-	freetnu_gfx_user_revoke(VM_PAGE_TO_PHYS(pg));
+	uint64_t pa = VM_PAGE_TO_PHYS(pg);
+
+	freetnu_gfx_user_revoke(&pa, 1);
 }
 
 /* the locks a fault handler gives back: none are held here */

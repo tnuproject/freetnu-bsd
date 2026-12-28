@@ -22,6 +22,9 @@
 #include "gem/i915_gem_ttm_move.h"
 #include "gem/i915_gem_ttm_pm.h"
 #include "gt/intel_gpu_commands.h"
+#ifdef __FreeTNU__
+#include "../../../../../freetnu/drm/gfx.h"
+#endif
 
 #define I915_TTM_PRIO_PURGE     0
 #define I915_TTM_PRIO_NO_PAGES  1
@@ -263,6 +266,10 @@ static int i915_ttm_tt_shmem_populate(struct ttm_device *bdev,
 		uao = uao_create(size, 0);
 		if (uao == NULL)
 			return -ENOMEM;
+#ifdef __FreeTNU__
+		/* (another program may be the one that needs the card's memory) */
+		freetnu_uao_charge_to(uao, ttm->program);
+#endif
 
 		i915_tt->filp = uao;
 	}

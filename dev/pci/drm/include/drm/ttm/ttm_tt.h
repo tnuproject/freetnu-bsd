@@ -114,6 +114,10 @@ struct ttm_tt {
 	dma_addr_t *dma_address;
 	/** @swap_storage: Pointer to shmem struct file for swap storage. */
 	struct uvm_object *swap_storage;
+#ifdef __FreeTNU__
+	/** @program: the program these pages count for, as in the buffer */
+	uint64_t program;
+#endif
 	/**
 	 * @backup: Pointer to backup struct for backed up tts.
 	 * Could be unified with @swap_storage. Meanwhile, the driver's

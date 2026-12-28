@@ -220,6 +220,10 @@ struct drm_property_blob {
 	struct list_head head_file;
 	size_t length;
 	void *data;
+#ifdef __FreeTNU__
+	/** @program: who made it, and has it in its account */
+	uint64_t program;
+#endif
 };
 
 struct drm_prop_enum_list {

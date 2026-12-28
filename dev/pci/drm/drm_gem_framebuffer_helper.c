@@ -1,6 +1,7 @@
 /* Public domain. */
 
 #include <drm/drm_gem.h>
+#include <drm/drm_fourcc.h>
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_modeset_helper.h>
 
@@ -40,6 +41,15 @@ drm_gem_fb_create(struct drm_device *dev, struct drm_file *file,
 	gem_obj = drm_gem_object_lookup(file, cmd->handles[0]);
 	if (gem_obj == NULL)
 		return ERR_PTR(-ENOENT);
+
+#ifdef __FreeTNU__
+	/* the picture must lie within the buffer */
+	if ((uint64_t)cmd->pitches[0] * (cmd->height - 1) + cmd->offsets[0] +
+	    drm_format_info_min_pitch(info, 0, cmd->width) > gem_obj->size) {
+		drm_gem_object_put(gem_obj);
+		return ERR_PTR(-EINVAL);
+	}
+#endif
 
 	fb = malloc(sizeof(*fb), M_DRM, M_ZERO | M_WAITOK);
 

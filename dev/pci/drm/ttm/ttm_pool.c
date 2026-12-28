@@ -611,6 +611,11 @@ static pgoff_t ttm_pool_unmap_and_free(struct ttm_pool *pool, struct vm_page *pa
 			ttm_pool_unmap(pool, *dma_addr, nr);
 
 		pt = ttm_pool_select_type(pool, caching, order);
+#ifdef __FreeTNU__
+		/* a full pool: give it back at once, without zeroing it first */
+		if (pt && atomic_long_read(&allocated_pages) + nr > page_pool_size)
+			pt = NULL;
+#endif
 	} else {
 #ifdef __linux__
 		order = page->private;
@@ -1523,6 +1528,13 @@ int ttm_pool_mgr_init(unsigned long num_pages)
 {
 	unsigned int i;
 
+#ifdef __FreeTNU__
+	/*
+	 * Nothing asks the pool for its pages when memory is short, and what
+	 * it saves is little: write-combining is only a flag of the page here.
+	 */
+	num_pages = min(num_pages, 64UL << (20 - PAGE_SHIFT));
+#endif
 	if (!page_pool_size)
 		page_pool_size = num_pages;
 

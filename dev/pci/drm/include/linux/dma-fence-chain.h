@@ -12,7 +12,11 @@ struct dma_fence_chain {
 	uint64_t prev_seqno;
 	struct mutex lock;
 	union {
-		struct timeout to;
+#ifdef __FreeTNU__
+		struct task later;
+#else
+		struct timeout later;
+#endif
 		struct dma_fence_cb cb;
 	};
 };

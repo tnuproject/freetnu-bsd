@@ -637,12 +637,21 @@ static int xe_ttm_tt_populate(struct ttm_device *ttm_dev, struct ttm_tt *tt,
 	    !(tt->page_flags & TTM_TT_FLAG_EXTERNAL_MAPPABLE))
 		return 0;
 
+#ifdef __FreeTNU__
+	/* TTM does not count these pages, they are "external" to it */
+	if (!freetnu_gfx_charge(tt->program, tt->num_pages))
+		return -ENOMEM;
+#endif
 	if (ttm_tt_is_backed_up(tt) && !xe_tt->purgeable) {
 		err = ttm_tt_restore(ttm_dev, tt, ctx);
 	} else {
 		ttm_tt_clear_backed_up(tt);
 		err = ttm_pool_alloc(&ttm_dev->pool, tt, ctx);
 	}
+#ifdef __FreeTNU__
+	if (err)
+		freetnu_gfx_charge(tt->program, -(int64_t)tt->num_pages);
+#endif
 	if (err)
 		return err;
 
@@ -664,6 +673,9 @@ static void xe_ttm_tt_unpopulate(struct ttm_device *ttm_dev, struct ttm_tt *tt)
 	xe_tt_unmap_sg(xe, tt);
 
 	ttm_pool_free(&ttm_dev->pool, tt);
+#ifdef __FreeTNU__
+	freetnu_gfx_charge(tt->program, -(int64_t)tt->num_pages);
+#endif
 	xe_ttm_tt_account_subtract(xe, tt);
 	update_global_total_pages(ttm_dev, -(long)tt->num_pages);
 }

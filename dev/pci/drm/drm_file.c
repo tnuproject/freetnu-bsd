@@ -50,6 +50,9 @@
 
 #include "drm_crtc_internal.h"
 #include "drm_internal.h"
+#ifdef __FreeTNU__
+#include "../../../freetnu/drm/gfx.h"
+#endif
 
 /* from BKL pushdown */
 DEFINE_MUTEX(drm_global_mutex);
@@ -146,6 +149,9 @@ struct drm_file *drm_file_alloc(struct drm_minor *minor)
 	rcu_assign_pointer(file->pid, get_pid(task_tgid(current)));
 #endif
 	file->minor = minor;
+#ifdef __FreeTNU__
+	file->opener = freetnu_gfx_program();
+#endif
 
 	/* for compatibility root is always authenticated */
 	file->authenticated = capable(CAP_SYS_ADMIN);

@@ -35,6 +35,10 @@
 #include <freetnu.h>
 #include "gfx.h"
 
+/* (drm_gem.c; its header has only Linux's form of it) */
+int	drm_gem_mmap_obj(struct drm_gem_object *, unsigned long, vm_prot_t,
+	    voff_t, vsize_t);
+
 struct gfile {
 	struct file		f;	/* first: a file is one of these */
 	struct dma_fence_cb	cb[2];	/* someone polls: tell them */
@@ -57,9 +61,15 @@ fnew(struct proc *p)
 /* ---- telling who polls ---- */
 
 static void
-fence_ready(struct dma_fence *fence, struct dma_fence_cb *cb)
+fence_ready0(struct dma_fence *fence, struct dma_fence_cb *cb)
 {
-	freetnu_gfx_poll_event();
+	freetnu_gfx_tell(container_of(cb, struct gfile, cb[0]));
+}
+
+static void
+fence_ready1(struct dma_fence *fence, struct dma_fence_cb *cb)
+{
+	freetnu_gfx_tell(container_of(cb, struct gfile, cb[1]));
 }
 
 static void
@@ -84,7 +94,8 @@ fence_poll(struct gfile *g, int i, struct dma_fence *fence)
 	if (g->fence[i] == fence)
 		return (0);
 	disarm(g, i);
-	if (dma_fence_add_callback(fence, &g->cb[i], fence_ready) != 0)
+	if (dma_fence_add_callback(fence, &g->cb[i],
+	    i == 0 ? fence_ready0 : fence_ready1) != 0)
 		return (1);
 	g->fence[i] = dma_fence_get(fence);
 	return (0);
@@ -232,17 +243,27 @@ freetnu_file_mmap(void *v, int prot, uint64_t *off, uint64_t len)
 	struct file *fp = v;
 	struct dma_buf *buf = fp->f_data;
 	struct drm_gem_object *obj;
+	uint64_t size;
 
-	if (fp->f_type != DTYPE_DMABUF || *off + len > round_page(buf->size))
+	if (fp->f_type != DTYPE_DMABUF)
+		return (NULL);
+	size = round_page(buf->size);
+	if (len == 0 || *off > size || len > size - *off)
 		return (NULL);
 	obj = buf->priv;	/* every exporter here is a GEM driver */
 	if (obj->uao != NULL) {
 		uao_reference(obj->uao);
 		return (obj->uao);
 	}
+	*off += drm_vma_node_offset_addr(&obj->vma_node);
+	if (obj->funcs != NULL && obj->funcs->mmap != NULL) {
+		/* the driver may refuse; else the reference is ours */
+		if (drm_gem_mmap_obj(obj, size, prot, *off, len) != 0)
+			return (NULL);
+		return (&obj->uobj);
+	}
 	if (obj->uobj.pgops == NULL)
 		return (NULL);
-	*off += drm_vma_node_start(&obj->vma_node) << PAGE_SHIFT;
 	(*obj->uobj.pgops->pgo_reference)(&obj->uobj);
 	return (&obj->uobj);
 }
@@ -468,7 +489,8 @@ dmabuf_ioctl_linux(struct gfile *g, u_long cmd, caddr_t data)
 		 * The caches are coherent. What is left of the contract is
 		 * to wait for the GPU before the processor looks.
 		 */
-		if (SIZE(cmd) != 8)
+		if (SIZE(cmd) != 8 || (*(uint64_t *)data & ~7ULL) != 0 ||
+		    (*(uint64_t *)data & 3) == 0)
 			return (EINVAL);
 		if ((*(uint64_t *)data & 4) != 0 || buf->resv == NULL)
 			return (0);	/* DMA_BUF_SYNC_END */
@@ -537,7 +559,7 @@ freetnu_file_ioctl(void *v, u_long cmd, caddr_t data)
 void
 selwakeup(struct selinfo *sip)
 {
-	freetnu_gfx_poll_event();
+	freetnu_gfx_tell(sip);
 }
 
 void

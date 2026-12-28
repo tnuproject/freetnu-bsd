@@ -337,6 +337,10 @@ int drm_gem_object_init(struct drm_device *dev,
 	}
 	
 	obj->uao = uao_create(size, 0);
+#ifdef __FreeTNU__
+	if (obj->uao == NULL)
+		return -ENOMEM;
+#endif
 	uvm_obj_init(&obj->uobj, &drm_pgops, 1);
 	
 	return 0;
@@ -1580,6 +1584,10 @@ drm_gem_mmap(struct file *filp, vm_prot_t accessprot, voff_t off,
 			       accessprot, off, size);
 
 	drm_gem_object_put(obj);
+
+	/* refused: then there is no reference for the mapping either */
+	if (ret)
+		return NULL;
 
 	return &obj->uobj;
 }

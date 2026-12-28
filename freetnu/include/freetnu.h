@@ -53,6 +53,8 @@ uint32_t freetnu_curpid(void);
 void	freetnu_curname(char *, size_t);
 int	freetnu_cpu(void);
 int	freetnu_can_sleep(void);
+/* there is none left: the largest program ends (the caller waits, then) */
+void	freetnu_out_of_memory(void);
 int	freetnu_in_interrupt(void);
 #define FREETNU_WOKEN		0
 #define FREETNU_TIMEOUT		1

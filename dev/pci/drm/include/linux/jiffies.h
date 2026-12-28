@@ -11,10 +11,29 @@
 
 #include <linux/cache.h>
 
+#ifdef __FreeTNU__
+/*
+ * Linux's clock in the graphics drivers counts milliseconds, whatever hz is:
+ * with hz they waited 10 ms where they asked for one. It is read from the
+ * clock itself, so a loop that waits for it without sleeping ends.
+ */
+uint64_t freetnu_uptime_us(void);
+
+static inline unsigned long
+freetnu_jiffies(void)
+{
+	return (freetnu_uptime_us() / 1000);
+}
+#define jiffies		freetnu_jiffies()
+#define jiffies_64	jiffies
+#undef HZ
+#define HZ	1000
+#else
 extern volatile unsigned long jiffies;
 #define jiffies_64 jiffies /* XXX */
 #undef HZ
 #define HZ	hz
+#endif
 
 #define MAX_JIFFY_OFFSET	((INT_MAX >> 1) - 1)
 
@@ -23,26 +42,30 @@ extern volatile unsigned long jiffies;
 static inline unsigned int
 jiffies_to_msecs(const unsigned long x)
 {
-	return (((uint64_t)(x)) * 1000 / hz);
+	return (((uint64_t)(x)) * 1000 / HZ);
 }
 
 static inline unsigned int
 jiffies_to_usecs(const unsigned long x)
 {
-	return (((uint64_t)(x)) * 1000000 / hz);
+	return (((uint64_t)(x)) * 1000000 / HZ);
 }
 
 static inline uint64_t
 jiffies_to_nsecs(const unsigned long x)
 {
-	return (((uint64_t)(x)) * 1000000000 / hz);
+	return (((uint64_t)(x)) * 1000000000 / HZ);
 }
 
-#define secs_to_jiffies(x)	(((uint64_t)(x)) * hz)
-#define msecs_to_jiffies(x)	(((uint64_t)(x)) * hz / 1000)
-#define usecs_to_jiffies(x)	(((uint64_t)(x)) * hz / 1000000)
-#define nsecs_to_jiffies(x)	(((uint64_t)(x)) * hz / 1000000000)
-#define nsecs_to_jiffies64(x)	(((uint64_t)(x)) * hz / 1000000000)
+#define secs_to_jiffies(x)	(((uint64_t)(x)) * HZ)
+#define msecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000)
+#ifdef __FreeTNU__
+#define usecs_to_jiffies(x)	howmany((uint64_t)(x) * HZ, 1000000)
+#else
+#define usecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000000)
+#endif
+#define nsecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000000000)
+#define nsecs_to_jiffies64(x)	(((uint64_t)(x)) * HZ / 1000000000)
 
 static inline uint64_t
 get_jiffies_64(void)

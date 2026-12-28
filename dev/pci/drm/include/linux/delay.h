@@ -20,6 +20,7 @@ ndelay(unsigned long nsecs)
 
 #ifdef __FreeTNU__
 void freetnu_usleep(unsigned long, unsigned long);
+void freetnu_msleep(unsigned long);
 #endif
 static inline void
 usleep_range(unsigned long min, unsigned long max)
@@ -47,11 +48,21 @@ mdelay(unsigned long msecs)
 		DELAY(1000);
 }
 
+#ifdef __FreeTNU__
+/* a panel's 200 ms: others run meanwhile */
+#define drm_msleep(x)		freetnu_msleep(x)
+#else
 #define drm_msleep(x)		mdelay(x)
+#endif
 
 static inline void
 fsleep(unsigned long usecs)
 {
+#ifdef __FreeTNU__
+	if (usecs > 10)
+		freetnu_usleep(usecs, usecs * 2);
+	else
+#endif
 	DELAY(usecs);
 }
 
