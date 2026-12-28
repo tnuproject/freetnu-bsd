@@ -14047,6 +14047,13 @@ bxe_get_device_info(struct bxe_softc *sc)
     BLOGD(sc, DBG_LOAD, "shmem_base=0x%08x, shmem2_base=0x%08x\n",
           sc->devinfo.shmem_base, sc->devinfo.shmem2_base);
 
+#ifdef __FreeTNU__
+    /* the card does not answer */
+    if (sc->devinfo.shmem_base == 0xffffffff) {
+        BLOGE(sc, "the card does not answer\n");
+        return (ENXIO);
+    }
+#endif
     if (!sc->devinfo.shmem_base) {
         /* this should ONLY prevent upcoming shmem reads */
         BLOGI(sc, "MCP not active\n");

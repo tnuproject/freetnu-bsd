@@ -1250,7 +1250,14 @@ qlnx_init_hw(qlnx_host_t *ha)
 	params.initiate_pf_flr = true;
 	params.epoch = 0;
 
+#ifdef __FreeTNU__
+	if (ecore_hw_prepare(&ha->cdev, &params) != ECORE_SUCCESS) {
+		device_printf(ha->pci_dev, "the card does not answer as it should\n");
+		return (ENXIO);
+	}
+#else
 	ecore_hw_prepare(&ha->cdev, &params);
+#endif
 
 	qlnx_set_id(&ha->cdev, qlnx_name_str, qlnx_ver_str);
 

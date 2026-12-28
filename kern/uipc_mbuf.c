@@ -153,7 +153,12 @@ struct pool_allocator m_pool_allocator = {
 	0 /* will be copied from pool_allocator_multi */
 };
 
+#ifdef __FreeTNU__
+/* two of its own, and one for each driver of OpenBSD and each FreeBSD image */
+static void (*mextfree_fns[16])(caddr_t, u_int, void *);
+#else
 static void (*mextfree_fns[4])(caddr_t, u_int, void *);
+#endif
 static u_int num_extfree_fns;
 
 #define M_DATABUF(m)	((m)->m_flags & M_EXT ? (m)->m_ext.ext_buf : \
