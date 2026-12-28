@@ -218,6 +218,9 @@ void	fb_set_desc(fb_device_t, const char *, ...) __attribute__((__format__(__kpr
 int	fb_printf(fb_device_t, const char *, ...) __attribute__((__format__(__kprintf__, 2, 3)));
 struct fb_res *fb_alloc_res(fb_device_t, int, int *, u_long, u_long, u_long, u_int);
 int	fb_release_res(fb_device_t, int, int, struct fb_res *);
+struct resource_spec { int type, rid, flags; };
+int	fb_alloc_resources(fb_device_t, const struct resource_spec *, struct fb_res **);
+void	fb_release_resources(fb_device_t, const struct resource_spec *, struct fb_res **);
 u_long	fb_res_size(fb_device_t, int, int);
 u_long	fb_res_start(fb_device_t, int, int);
 int	fb_setup_intr(fb_device_t, struct fb_res *, int, int (*)(void *), void (*)(void *), void *, void **);

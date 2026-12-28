@@ -1413,4 +1413,22 @@ static __inline uint32_t fb_cpu_vendor(void) { uint32_t a = 0, b, c = 0, d; __as
 #define get_cyclecount()	freetnu_uptime_us()
 #endif
 
+/* ---- what iflib's drivers (enic, axgbe) ask for besides ---- */
+
+typedef struct fb_nothing_tag nvlist_t;
+#define bus_alloc_resources(d, s, r) fb_alloc_resources(d, s, r)
+#define bus_release_resources(d, s, r) fb_release_resources(d, s, r)
+#define IFCOUNTERS		12
+#define PRI_USER		0
+#define kern_yield(p)		yield()
+#undef CPU_COUNT
+#define CPU_COUNT(s)		1
+#define CPU_COPY(a, b)		(*(b) = *(a))
+#define kern_getenv(n)		((char *)NULL)
+#define kern_setenv(n, v)	0
+#define freeenv(v)		do { } while (0)
+#define arc4rand(p, n, again)	arc4random_buf(p, n)
+#define bit_alloc(n, t, f)	malloc(bitstr_size(n), t, f)
+#define bit_foreach(a, n, i)	for ((i) = 0; (i) < (n); (i)++) if (bit_test(a, i))
+
 #endif

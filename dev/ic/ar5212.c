@@ -235,7 +235,12 @@ ar5k_ar5212_attach(u_int16_t device, void *sc, bus_space_tag_t st,
 		hal->ah_phy_spending = AR5K_AR5212_PHY_SPENDING_AR5424;
 		hal->ah_radio_5ghz_revision = hal->ah_radio_2ghz_revision =
 		    AR5K_SREV_VER_AR5413;
+#ifdef __FreeTNU__
+	/* any revision of AR2425 (0xe.) and of AR2417 (0xf.) */
+	} else if (srev >= 0xe0 && srev <= 0xff) {
+#else
 	} else if (srev == AR5K_SREV_VER_AR2425) {
+#endif
 		hal->ah_radio = AR5K_AR2425;
 		hal->ah_phy_spending = AR5K_AR5212_PHY_SPENDING_AR5112;
 		hal->ah_radio_5ghz_revision = AR5K_SREV_RAD_SC2;
@@ -823,6 +828,11 @@ ar5k_ar5212_reset(struct ath_hal *hal, HAL_OPMODE op_mode, HAL_CHANNEL *channel,
 	 */
 	AR5K_REG_WRITE(AR5K_AR5212_PHY_SCR, AR5K_AR5212_PHY_SCR_32MHZ);
 	AR5K_REG_WRITE(AR5K_AR5212_PHY_SLMT, AR5K_AR5212_PHY_SLMT_32MHZ);
+#ifdef __FreeTNU__
+	if (hal->ah_mac_srev >= 0xf0 && hal->ah_mac_srev <= 0xff)
+		AR5K_REG_WRITE(AR5K_AR5212_PHY_SCAL, 0x0a);	/* AR2417 */
+	else
+#endif
 	AR5K_REG_WRITE(AR5K_AR5212_PHY_SCAL, AR5K_AR5212_PHY_SCAL_32MHZ);
 	AR5K_REG_WRITE(AR5K_AR5212_PHY_SCLOCK, AR5K_AR5212_PHY_SCLOCK_32MHZ);
 	AR5K_REG_WRITE(AR5K_AR5212_PHY_SDELAY, AR5K_AR5212_PHY_SDELAY_32MHZ);

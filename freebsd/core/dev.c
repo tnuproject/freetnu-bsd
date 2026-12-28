@@ -512,6 +512,34 @@ fb_release_res(fb_device_t d, int type, int rid, struct fb_res *r)
 	return (0);
 }
 
+/* Several at once, those of the list until one of type -1: all or none. */
+void
+fb_release_resources(fb_device_t d, const struct resource_spec *s, struct fb_res **r)
+{
+	for (; s->type != -1; s++, r++)
+		if (*r != NULL) {
+			fb_release_res(d, s->type, s->rid, *r);
+			*r = NULL;
+		}
+}
+
+int
+fb_alloc_resources(fb_device_t d, const struct resource_spec *s, struct fb_res **r)
+{
+	int i, rid;
+
+	for (i = 0; s[i].type != -1; i++)
+		r[i] = NULL;
+	for (i = 0; s[i].type != -1; i++) {
+		rid = s[i].rid;
+		if ((r[i] = fb_alloc_res(d, s[i].type, &rid, 0, ~0UL, 1, s[i].flags)) == NULL) {
+			fb_release_resources(d, s, r);
+			return (ENXIO);
+		}
+	}
+	return (0);
+}
+
 struct irq {
 	fb_device_t	 d;
 	void		*ih;

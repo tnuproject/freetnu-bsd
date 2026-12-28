@@ -66,6 +66,9 @@ static const struct {
 	    ar5k_ar5212_attach },
 	{ PCI_VENDOR_ATHEROS, PCI_PRODUCT_ATHEROS_AR5424,
 	    ar5k_ar5212_attach },
+#ifdef __FreeTNU__
+	{ PCI_VENDOR_ATHEROS, 0x001d /* AR2417 */, ar5k_ar5212_attach },
+#endif
 	{ PCI_VENDOR_3COM, PCI_PRODUCT_3COM_3CRDAG675,
 	    ar5k_ar5212_attach },
 	{ PCI_VENDOR_3COM2, PCI_PRODUCT_3COM2_3CRPAG175,
@@ -1736,6 +1739,12 @@ ar5k_arxxxx_rfregs(struct ath_hal *hal, HAL_CHANNEL *channel, u_int mode)
 		}
 
 		rf[i] = rf_ini[i].rf_value[mode];
+#ifdef __FreeTNU__
+		/* AR2417: the two words of it that are others than AR2425's */
+		if (hal->ah_radio == AR5K_AR2425 && hal->ah_mac_srev >= 0xf0)
+			rf[i] = rf[i] == 0x00e70000 ? 0x80e70000 :
+			    rf[i] == 0x0007001a ? 0x0207001a : rf[i];
+#endif
 	}
 
 	/* Write RF values */

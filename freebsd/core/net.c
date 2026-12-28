@@ -389,6 +389,7 @@ fb_getjcl(int how, int flags, int size, int pkt)
 		MGET(m, how, MT_DATA);
 	if (m == NULL)
 		return (NULL);
+	m->m_len = 0;		/* (OpenBSD's has whatever was there; FreeBSD's drivers add to it) */
 	if (size > 0) {
 		MCLGETL(m, how, size);
 		if (!(m->m_flags & M_EXT)) {
