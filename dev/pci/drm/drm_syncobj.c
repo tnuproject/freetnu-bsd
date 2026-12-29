@@ -198,6 +198,7 @@
 #include <linux/export.h>
 #include <linux/file.h>
 #include <linux/fs.h>
+#include <sys/filedesc.h>
 #include <linux/sched/signal.h>
 #include <linux/sizes.h>
 #include <linux/sync_file.h>
@@ -326,7 +327,6 @@ syncobj_eventfd_entry_free(struct syncobj_eventfd_entry *entry)
 	kfree(entry);
 }
 
-#ifdef notyet
 static void
 drm_syncobj_add_eventfd(struct drm_syncobj *syncobj,
 			struct syncobj_eventfd_entry *entry)
@@ -336,7 +336,6 @@ drm_syncobj_add_eventfd(struct drm_syncobj *syncobj,
 	syncobj_eventfd_entry_func(syncobj, entry);
 	spin_unlock(&syncobj->lock);
 }
-#endif
 
 /**
  * drm_syncobj_add_point - add new timeline point to the syncobj
@@ -672,19 +671,20 @@ static int drm_syncobj_destroy(struct drm_file *file_private,
 	return 0;
 }
 
-#ifdef notyet
-static int drm_syncobj_file_release(struct inode *inode, struct file *file)
+static int drm_syncobj_file_close(struct file *fp, struct proc *p)
 {
-	struct drm_syncobj *syncobj = file->private_data;
+	struct drm_syncobj *syncobj = fp->f_data;
 
-	drm_syncobj_put(syncobj);
+	if (syncobj != NULL) {
+		fp->f_data = NULL;
+		drm_syncobj_put(syncobj);
+	}
 	return 0;
 }
 
-static const struct file_operations drm_syncobj_file_fops = {
-	.release = drm_syncobj_file_release,
+static const struct fileops drm_syncobj_fileops = {
+	.fo_close = drm_syncobj_file_close,
 };
-#endif
 
 /**
  * drm_syncobj_get_fd - get a file descriptor from a syncobj
@@ -697,30 +697,28 @@ static const struct file_operations drm_syncobj_file_fops = {
  */
 int drm_syncobj_get_fd(struct drm_syncobj *syncobj, int *p_fd)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
-	struct file *file;
+	struct proc *p = curproc;
+	struct file *fp;
 	int fd;
 
 	fd = get_unused_fd_flags(O_CLOEXEC);
 	if (fd < 0)
-		return fd;
+		return -EMFILE;
 
-	file = anon_inode_getfile("syncobj_file",
-				  &drm_syncobj_file_fops,
-				  syncobj, 0);
-	if (IS_ERR(file)) {
+	fp = fnew(p);
+	if (fp == NULL) {
 		put_unused_fd(fd);
-		return PTR_ERR(file);
+		return -ENFILE;
 	}
 
 	drm_syncobj_get(syncobj);
-	fd_install(fd, file);
+	fp->f_type = DTYPE_SYNCOBJ;
+	fp->f_ops = &drm_syncobj_fileops;
+	fp->f_data = syncobj;
+	fd_install(fd, fp);
 
 	*p_fd = fd;
 	return 0;
-#endif
 }
 EXPORT_SYMBOL(drm_syncobj_get_fd);
 
@@ -741,22 +739,25 @@ static int drm_syncobj_handle_to_fd(struct drm_file *file_private,
 static int drm_syncobj_fd_to_handle(struct drm_file *file_private,
 				    int fd, u32 *handle)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
+	struct proc *p = curproc;
+	struct filedesc *fdp = p->p_fd;
+	struct file *fp;
 	struct drm_syncobj *syncobj;
-	CLASS(fd, f)(fd);
 	int ret;
 
-	if (fd_empty(f))
+	fp = fd_getfile(fdp, fd);
+	if (fp == NULL)
 		return -EINVAL;
 
-	if (fd_file(f)->f_op != &drm_syncobj_file_fops)
+	if (fp->f_type != DTYPE_SYNCOBJ || fp->f_ops != &drm_syncobj_fileops) {
+		FRELE(fp, p);
 		return -EINVAL;
+	}
 
 	/* take a reference to put in the idr */
-	syncobj = fd_file(f)->private_data;
+	syncobj = fp->f_data;
 	drm_syncobj_get(syncobj);
+	FRELE(fp, p);
 
 	idr_preload(GFP_KERNEL);
 	spin_lock(&file_private->syncobj_table_lock);
@@ -771,7 +772,6 @@ static int drm_syncobj_fd_to_handle(struct drm_file *file_private,
 		drm_syncobj_put(syncobj);
 
 	return ret;
-#endif
 }
 
 static int drm_syncobj_import_sync_file_fence(struct drm_file *file_private,
@@ -792,8 +792,11 @@ static int drm_syncobj_import_sync_file_fence(struct drm_file *file_private,
 	if (point) {
 		struct dma_fence_chain *chain = dma_fence_chain_alloc();
 
-		if (!chain)
+		if (!chain) {
+			dma_fence_put(fence);
+			drm_syncobj_put(syncobj);
 			return -ENOMEM;
+		}
 
 		drm_syncobj_add_point(syncobj, chain, fence, point);
 	} else {
@@ -814,7 +817,7 @@ static int drm_syncobj_export_sync_file(struct drm_file *file_private,
 	int fd = get_unused_fd_flags(O_CLOEXEC);
 
 	if (fd < 0)
-		return fd;
+		return -EMFILE;
 
 	ret = drm_syncobj_find_fence(file_private, handle, point, 0, &fence);
 	if (ret)
@@ -1567,8 +1570,6 @@ int
 drm_syncobj_eventfd_ioctl(struct drm_device *dev, void *data,
 			  struct drm_file *file_private)
 {
-	return -EOPNOTSUPP;
-#ifdef notyet
 	struct drm_syncobj_eventfd *args = data;
 	struct drm_syncobj *syncobj;
 	struct eventfd_ctx *ev_fd_ctx;
@@ -1614,7 +1615,6 @@ err_kzalloc:
 err_fdget:
 	drm_syncobj_put(syncobj);
 	return ret;
-#endif
 }
 
 int

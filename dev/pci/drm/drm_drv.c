@@ -1948,7 +1948,7 @@ drmopen(dev_t kdev, int flags, int fmt, struct proc *p)
 		ret = ENXIO;
 		goto err;
 	}
-	dm->index = minor(kdev);
+	dm->index = realminor;
 
 	file_priv = drm_file_alloc(dm);
 	if (IS_ERR(file_priv)) {

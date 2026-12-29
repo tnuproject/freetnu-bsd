@@ -131,7 +131,7 @@ sleep_finish(uint64_t nsecs, int do_sleep)
 	if (cold || panicstr != NULL)
 		return (0);
 
-	if (nsecs == INFSLP)
+	if (nsecs >= INFSLP - 999999)
 		ms = 0;
 	else
 		ms = MAX(1, (nsecs + 999999) / 1000000);
