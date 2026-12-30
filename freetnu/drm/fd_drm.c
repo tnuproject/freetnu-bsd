@@ -197,8 +197,11 @@ freetnu_file_label(void *v)
 {
 	struct file *fp = v;
 
-	return (fp->f_type == DTYPE_DMABUF ? "/dmabuf:" :
-	    "anon_inode:sync_file");
+	if (fp->f_type == DTYPE_DMABUF)
+		return ("/dmabuf:");
+	if (fp->f_type == DTYPE_SYNCOBJ)
+		return ("anon_inode:syncobj_file");
+	return ("anon_inode:sync_file");
 }
 
 int64_t
@@ -226,6 +229,8 @@ freetnu_file_poll(void *v)
 		return (fence_poll(g, 0,
 		    ((struct sync_file *)fp->f_data)->fence) ?
 		    LINUX_POLLIN : 0);
+	if (fp->f_type != DTYPE_DMABUF)
+		return (LINUX_POLLIN | LINUX_POLLOUT);
 	buf = fp->f_data;
 	if (buf->resv == NULL)
 		return (LINUX_POLLIN | LINUX_POLLOUT);

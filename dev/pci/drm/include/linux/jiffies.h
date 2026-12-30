@@ -54,18 +54,26 @@ jiffies_to_usecs(const unsigned long x)
 static inline uint64_t
 jiffies_to_nsecs(const unsigned long x)
 {
+#ifdef __FreeTNU__
+	if ((uint64_t)(x) >= UINT64_MAX / 1000000ULL)
+		return UINT64_MAX;
+	return ((uint64_t)(x) * 1000000ULL);
+#else
 	return (((uint64_t)(x)) * 1000000000 / HZ);
+#endif
 }
 
 #define secs_to_jiffies(x)	(((uint64_t)(x)) * HZ)
 #define msecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000)
 #ifdef __FreeTNU__
 #define usecs_to_jiffies(x)	howmany((uint64_t)(x) * HZ, 1000000)
+#define nsecs_to_jiffies(x)	(((uint64_t)(x)) / 1000000ULL)
+#define nsecs_to_jiffies64(x)	(((uint64_t)(x)) / 1000000ULL)
 #else
 #define usecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000000)
-#endif
 #define nsecs_to_jiffies(x)	(((uint64_t)(x)) * HZ / 1000000000)
 #define nsecs_to_jiffies64(x)	(((uint64_t)(x)) * HZ / 1000000000)
+#endif
 
 static inline uint64_t
 get_jiffies_64(void)

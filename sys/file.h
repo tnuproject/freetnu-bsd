@@ -47,6 +47,7 @@
 #define	DTYPE_DMABUF	5	/* DMA buffer (for DRM) */
 #define	DTYPE_SYNC	6	/* sync file (for DRM) */
 #define	DTYPE_VMM	7	/* vmm(4) virtual machine */
+#define	DTYPE_SYNCOBJ	8	/* syncobj (for DRM) */
 
 #ifdef _KERNEL
 struct proc;

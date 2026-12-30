@@ -3444,8 +3444,10 @@ get_unused_fd_flags(unsigned int flags)
 	struct filedesc *fdp = p->p_fd;
 	int error, fd;
 
+#ifndef __FreeTNU__
 	if ((flags & O_CLOEXEC) != O_CLOEXEC)
 		return -1;
+#endif
 
 	fdplock(fdp);
 retryalloc:
@@ -3455,7 +3457,11 @@ retryalloc:
 			goto retryalloc;
 		}
 		fdpunlock(fdp);
+#ifdef __FreeTNU__
+		return -error;
+#else
 		return -1;
+#endif
 	}
 	fdpunlock(fdp);
 

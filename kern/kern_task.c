@@ -62,6 +62,7 @@ struct taskq {
 	unsigned int		 tq_nthreads;
 	unsigned int		 tq_flags;
 	const char		*tq_name;
+	char			 tq_namebuf[48];
 
 	struct mutex		 tq_mtx;
 	struct task_list	 tq_worklist;
@@ -157,10 +158,12 @@ taskq_create(const char *name, unsigned int nthreads, int ipl,
 	tq->tq_state = TQ_S_CREATED;
 	tq->tq_running = 0;
 	tq->tq_nthreads = nthreads;
-	tq->tq_name = name;
+	strlcpy(tq->tq_namebuf, name != NULL ? name : "taskq",
+	    sizeof(tq->tq_namebuf));
+	tq->tq_name = tq->tq_namebuf;
 	tq->tq_flags = flags;
 
-	mtx_init_flags(&tq->tq_mtx, ipl, name, 0);
+	mtx_init_flags(&tq->tq_mtx, ipl, tq->tq_name, 0);
 	TAILQ_INIT(&tq->tq_worklist);
 
 	SLIST_INIT(&tq->tq_threads);
@@ -170,7 +173,7 @@ taskq_create(const char *name, unsigned int nthreads, int ipl,
 
 #ifdef WITNESS
 	memset(&tq->tq_lock_object, 0, sizeof(tq->tq_lock_object));
-	tq->tq_lock_object.lo_name = name;
+	tq->tq_lock_object.lo_name = tq->tq_name;
 	tq->tq_lock_object.lo_flags = TASKQ_LOCK_FLAGS;
 	witness_init(&tq->tq_lock_object, &taskq_lock_type);
 #endif

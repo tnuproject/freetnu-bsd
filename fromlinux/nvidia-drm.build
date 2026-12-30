@@ -1,0 +1,24 @@
+# The driver image `nvidia-drm`, for tools/mkdrm.py: NVIDIA's MIT nvidia-drm
+# kernel module on top of drm.kmod and nvidia-modeset.kmod. Paths below kernel/compat/bsd.
+include fromlinux/include
+include fromlinux/nvidia-drm
+include ../nvidia/kernel-open/common/inc
+include ../nvidia/src/nvidia-modeset/kapi/interface
+without -DI915
+flag -include freetnu_nvidia_drm.h -UDEBUG -U_DEBUG -DNDEBUG -DNV_BUILD_MODULE_INSTANCES=0
+file fromlinux/nvidia-drm/nvidia-drm.c
+file fromlinux/nvidia-drm/nvidia-drm-drv.c
+file fromlinux/nvidia-drm/nvidia-drm-utils.c
+file fromlinux/nvidia-drm/nvidia-drm-crtc.c
+file fromlinux/nvidia-drm/nvidia-drm-encoder.c
+file fromlinux/nvidia-drm/nvidia-drm-connector.c
+file fromlinux/nvidia-drm/nvidia-drm-gem.c
+file fromlinux/nvidia-drm/nvidia-drm-fb.c
+file fromlinux/nvidia-drm/nvidia-drm-modeset.c
+file fromlinux/nvidia-drm/nvidia-drm-fence.c
+file fromlinux/nvidia-drm/nvidia-drm-helper.c
+file fromlinux/nvidia-drm/nvidia-drm-gem-nvkms-memory.c
+file fromlinux/nvidia-drm/nvidia-drm-gem-user-memory.c
+file fromlinux/nvidia-drm/nvidia-drm-gem-dma-buf.c
+file fromlinux/nvidia-drm/nvidia-drm-format.c
+file fromlinux/nvidia-drm/nvidia-drm-color-pipeline.c
