@@ -46,7 +46,32 @@ static struct wlsim_softc {
 	int			 (*sc_newstate)(struct ieee80211com *,
 				    enum ieee80211_state, int);
 	uint8_t			 sc_addr[ETHER_ADDR_LEN];
+	int			 sc_known;
+	struct timeout		 sc_boot;
+	struct task		 sc_learn;
 } wlsim_softc;
+
+/*
+ * Its address is known only some time after it was found, like that of a
+ * card that keeps it where its firmware reads it.
+ */
+static void
+wlsim_learn(void *arg)
+{
+	struct wlsim_softc *sc = arg;
+
+	if (sc->sc_known)
+		return;
+	sc->sc_known = 1;
+	IEEE80211_ADDR_COPY(sc->sc_ic.ic_myaddr, sc->sc_addr);
+	(void)if_setlladdr(&sc->sc_ic.ic_if, sc->sc_addr);
+}
+
+static void
+wlsim_booted(void *arg)
+{
+	task_add(systq, &((struct wlsim_softc *)arg)->sc_learn);
+}
 
 static void
 wlsim_scan(void *arg)
@@ -166,12 +191,7 @@ wlsim_ioctl(struct ifnet *ifp, u_long cmd, caddr_t data)
 	case SIOCSIFFLAGS:
 		if (ISSET(ifp->if_flags, IFF_UP) &&
 		    !ISSET(ifp->if_flags, IFF_RUNNING)) {
-			/*
-			 * Known only now, like the address of a card that
-			 * keeps it where its firmware reads it.
-			 */
-			IEEE80211_ADDR_COPY(ic->ic_myaddr, sc->sc_addr);
-			(void)if_setlladdr(ifp, sc->sc_addr);
+			wlsim_learn(sc);
 			ifp->if_flags |= IFF_RUNNING;
 			timeout_add_msec(&sc->sc_rx, WLSIM_TICK);
 			ieee80211_begin_scan(ifp);
@@ -212,6 +232,8 @@ freetnu_wlsim_attach(void)
 
 	timeout_set(&sc->sc_scan, wlsim_scan, ifp);
 	timeout_set(&sc->sc_rx, wlsim_receive, ifp);
+	timeout_set(&sc->sc_boot, wlsim_booted, sc);
+	task_set(&sc->sc_learn, wlsim_learn, sc);
 
 	ic->ic_phytype = IEEE80211_T_OFDM;
 	ic->ic_opmode = IEEE80211_M_STA;
@@ -244,4 +266,5 @@ freetnu_wlsim_attach(void)
 	ic->ic_newstate = wlsim_newstate;
 	ieee80211_media_init(ifp, ieee80211_media_change,
 	    ieee80211_media_status);
+	timeout_add_sec(&sc->sc_boot, 5);
 }

@@ -2250,6 +2250,17 @@ vif_free(struct lxm *m)
 	kfree(v);
 }
 
+/* Before it starts: the address the station has on the air. */
+void
+lxm_address(struct lxm *m, const unsigned char *a)
+{
+	if (m->vif == NULL || m->started)
+		return;
+	ether_addr_copy(MVIF(m->vif)->wdev.address, a);
+	ether_addr_copy(m->vif->addr, a);
+	ether_addr_copy(m->vif->bss_conf.addr, a);
+}
+
 /* The card, the interface, the channel and the queues. */
 static int
 card_on(struct lxm *m)

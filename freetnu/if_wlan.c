@@ -468,6 +468,15 @@ freetnu_wlan_scan(struct freetnu_if *fi)
 	return (0);
 }
 
+/* The address of this station: what the drivers and the handshake use. */
+void
+freetnu_wlan_address(struct freetnu_if *fi, const uint8_t *a)
+{
+	struct ieee80211com *ic = (struct ieee80211com *)fi->fi_ifp;
+
+	IEEE80211_ADDR_COPY(ic->ic_myaddr, a);
+}
+
 /*
  * In freetnu_if_task(), before the interface goes up or down: the network
  * and its key. Drivers read these when they start, so the interface is

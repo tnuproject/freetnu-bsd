@@ -240,7 +240,8 @@ void	pci_disable_msix(struct pci_dev *);
 #define pci_match_id(l, p)		((p)->id)
 #define pci_get_device(v, d, f)		((struct pci_dev *)NULL)
 #define pci_dev_get(p)			(p)
-#define pci_assign_resource(p, b)	(-ENODEV)	/* (the firmware or the kernel has done it) */
+/* (the firmware or the kernel has done it: an address whose lower half is zero is one, above 4 GB) */
+#define pci_assign_resource(p, b)	(pci_resource_start(p, b) != 0 ? 0 : -ENODEV)
 #define pcie_find_root_port(p)		pci_upstream_bridge(p)
 #define pci_device_is_present(p)	({ u16 v_; pci_read_config_word(p, 0, &v_); v_ != 0xffff; })
 #define pci_dev_put(p)			do { } while (0)

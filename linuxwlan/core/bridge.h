@@ -90,6 +90,7 @@ struct lx_rx {
 
 /* net.c -> mac.c */
 int	 lxm_start(struct lxm *);
+void	 lxm_address(struct lxm *, const unsigned char *);
 void	 lxm_stop(struct lxm *);
 int	 lxm_scan(struct lxm *, const struct lx_scan *);
 void	 lxm_scan_stop(struct lxm *);

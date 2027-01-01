@@ -1128,8 +1128,11 @@ lxn_init(struct lxn *n)
 	if (n->gone || n->slept)
 		return (ENXIO);
 	n->closing = 0;
-	IEEE80211_ADDR_COPY(n->ic.ic_myaddr, n->caps.addr);
-	(void)if_setlladdr(ifp, n->caps.addr);
+	/* (somebody may have given it another than that of the card) */
+	if (ETHER_IS_ANYADDR(((struct arpcom *)ifp)->ac_enaddr))
+		(void)if_setlladdr(ifp, n->caps.addr);
+	IEEE80211_ADDR_COPY(n->ic.ic_myaddr, ((struct arpcom *)ifp)->ac_enaddr);
+	lxm_address(n->m, n->ic.ic_myaddr);
 	n->nkeys = n->events = 0;
 	e = lxm_start(n->m);
 	if (e != 0)

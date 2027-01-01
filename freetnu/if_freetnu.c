@@ -313,6 +313,7 @@ freetnu_if_changed(struct ifnet *ifp)
 #define FREETNU_IF_TXQUEUES	8
 #define FREETNU_IF_RXQUEUES	9
 #define FREETNU_IF_DUPLEX	10
+#define FREETNU_IF_ADDRESS	11
 
 void
 freetnu_if_request(struct freetnu_if *fi, int what, long value)
@@ -327,6 +328,9 @@ freetnu_if_request(struct freetnu_if *fi, int what, long value)
 		break;
 	case FREETNU_IF_MTU:
 		fi->fi_want_mtu = value;
+		break;
+	case FREETNU_IF_ADDRESS:
+		fi->fi_want_addr = value;
 		break;
 	default:
 		return;
@@ -492,6 +496,36 @@ freetnu_if_retry(void *arg)
 }
 
 /*
+ * Another address for the card, its six bytes in a number: what ifioctl()
+ * does for SIOCSIFLLADDR, which wireless interfaces have too. A card that is
+ * in use stops first, and the driver takes the new one when it starts again.
+ */
+static void
+freetnu_if_readdress(struct freetnu_if *fi, uint64_t to)
+{
+	struct ifnet *ifp = fi->fi_ifp;
+	struct ifreq ifr;
+	uint8_t a[ETHER_ADDR_LEN];
+	int i;
+
+	for (i = 0; i < ETHER_ADDR_LEN; i++)
+		a[i] = to >> (8 * (ETHER_ADDR_LEN - 1 - i));
+	if (memcmp(a, ((struct arpcom *)ifp)->ac_enaddr, sizeof(a)) == 0)
+		return;
+	if (ISSET(ifp->if_flags, IFF_UP)) {
+		memset(&ifr, 0, sizeof(ifr));
+		strlcpy(ifr.ifr_name, ifp->if_xname, sizeof(ifr.ifr_name));
+		ifr.ifr_flags = ifp->if_flags & ~IFF_UP;
+		(void)ifioctl(NULL, SIOCSIFFLAGS, (caddr_t)&ifr, curproc);
+	}
+	NET_LOCK();
+	if (fi->fi_wlan)
+		freetnu_wlan_address(fi, a);
+	(void)if_setlladdr(ifp, a);
+	NET_UNLOCK();
+}
+
+/*
  * Make the interface what the stack asked for, and look at it again. Runs
  * in the systq thread.
  */
@@ -539,6 +573,11 @@ freetnu_if_task(void *arg)
 			printf("%s: MTU %u refused: error %d\n",
 			    ifp->if_xname, fi->fi_want_mtu, error);
 		fi->fi_want_mtu = 0;
+	}
+
+	if (fi->fi_want_addr != 0) {
+		freetnu_if_readdress(fi, fi->fi_want_addr);
+		fi->fi_want_addr = 0;
 	}
 
 	if (fi->fi_wlan)

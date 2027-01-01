@@ -17,6 +17,7 @@ struct freetnu_if {
 	int			 fi_want_up;
 	int			 fi_want_promisc;
 	u_int			 fi_want_mtu;	/* 0: as it is */
+	uint64_t		 fi_want_addr;	/* its bytes as a number, 0: none */
 	int			 fi_allmulti;	/* done */
 
 	/* last seen, for the stack to read at any time */
@@ -52,5 +53,6 @@ int	freetnu_wlan_is(struct ifnet *);
 int	freetnu_wlan_wanted(struct freetnu_if *);
 int	freetnu_wlan_mbps(struct freetnu_if *);
 void	freetnu_wlan_configure(struct freetnu_if *);
+void	freetnu_wlan_address(struct freetnu_if *, const uint8_t *);
 
 #endif
