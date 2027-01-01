@@ -855,14 +855,22 @@ linuxkpi_ieee80211_wake_queues(struct ieee80211_hw *hw)
 }
 
 /* What has been sent, or could not be. */
-void linuxkpi_ieee80211_tx_status(struct ieee80211_hw *hw, struct sk_buff *s) { lx_rate_result(hw_m(hw)->sta, IEEE80211_SKB_CB(s)); kfree_skb(s); }
+static void
+result(struct lxm *m, struct ieee80211_sta *sta, struct ieee80211_tx_info *i)
+{
+	lx_rate_result(sta, i);
+	if ((i->flags & IEEE80211_TX_STAT_ACK) && m->net != NULL)
+		lxn_answered(m->net);
+}
+
+void linuxkpi_ieee80211_tx_status(struct ieee80211_hw *hw, struct sk_buff *s) { result(hw_m(hw), hw_m(hw)->sta, IEEE80211_SKB_CB(s)); kfree_skb(s); }
 void linuxkpi_ieee80211_free_txskb(struct ieee80211_hw *hw, struct sk_buff *s, int why) { kfree_skb(s); }
 
 void
 linuxkpi_ieee80211_tx_status_ext(struct ieee80211_hw *hw, struct ieee80211_tx_status *st)
 {
 	if (st->info != NULL)
-		lx_rate_result(st->sta, st->info);
+		result(hw_m(hw), st->sta, st->info);
 	if (st->skb != NULL) {
 		if (st->free_list != NULL)
 			list_add_tail(&st->skb->list, st->free_list);

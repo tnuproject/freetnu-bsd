@@ -133,6 +133,7 @@ void	 lxn_scan_done(struct lxn *);
 #define LXN_GONE	1	/* the connection is over */
 #define LXN_AGAIN	2	/* the card has to be started again */
 void	 lxn_event(struct lxn *, int);
+void	 lxn_answered(struct lxn *);	/* it has acknowledged a frame */
 void	 lxn_ba_wanted(struct lxn *, int tid);
 void	 lxn_ba_unwanted(struct lxn *, int tid);
 void	 lxn_ba_offl(struct lxn *, int tid, int on);	/* the firmware has agreed by itself to receive */

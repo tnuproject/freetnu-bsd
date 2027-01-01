@@ -831,6 +831,21 @@ lxn_event(struct lxn *n, int what)
 	add(n, &n->event_task);
 }
 
+/*
+ * The access point is there: it has acknowledged what was sent. It need not
+ * have anything to say (nobody answers what goes out on a quiet network), and
+ * a question that waits for its answer has got one. Where the beacons are
+ * counted (n->heard) this changes nothing: some cards only make it up.
+ */
+void
+lxn_answered(struct lxn *n)
+{
+	if (n->ic.ic_state != IEEE80211_S_RUN)
+		return;
+	n->unheard = 0;
+	n->ic.ic_mgt_timer = 0;
+}
+
 static void
 event_run(void *a)
 {
